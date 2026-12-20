@@ -663,3 +663,7 @@ main>.tab .subnav::before{left:calc(-1*var(--gx));right:calc(-1*var(--gx))}
 .pxl.dn{top:62px}.pxl.up{top:2px}
 .pxd{position:absolute;top:40px;width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--card);box-shadow:0 0 0 2px var(--ink);transform:translateX(-50%)}
 .pxc{position:absolute;top:43px;width:10px;height:10px;border-radius:50%;background:var(--card);border:2px solid var(--mut);transform:translateX(-50%)}
+
+/* 사용처: 카드 이름 아래 이번 달 쓴 금액·남은 실적 */
+.pl-left{margin:3px 0 0;font-size:13px;color:var(--mut)}.pl-left b{color:var(--ink);font-weight:700}
+.pl-left em{font-style:normal;font-weight:700;color:var(--q)}.pl-left em.hot{color:var(--warn)}.pl-left em.ok{color:var(--mut);font-weight:600}.pl-left small{font-size:12px}

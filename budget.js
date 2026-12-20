@@ -818,7 +818,13 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
       const m=x.m,use=x.use;
       const why=x.none?`<span class="ln-t no">${esc(cardShort(cardOf(x.rec).c.name))} 아직 없음 → 대안</span>`:m===true?`<span class="ln-t ok">${esc(x.cond)} 지난달 실적 ✓</span>`:m===false?`<span class="ln-t no">${esc(x.cond)} 실적 미달 → 대안</span>`:'';
       const nw=x.now?`<span class="ln-t">이달 ${esc(cardShort(U.c.name))} 먼저</span>`:'';
-      return `<li><div class="pl-h"><b>${esc(x.place)}</b>${why}${nw}</div><p class="pl-use">${x.now?`${esc(cardShort(U.c.name))} <small>${krw(U.u.need)} 채울 때까지, 그다음은 ${esc(use)}</small>`:esc(use)}${x.avg>=5e3?` <small>· 최근 3달 월 약 ${krw(x.avg)}</small>`:''}</p>${x.app?`<p class="pl-app">＋ ${esc(x.app)}</p>`:''}${x.why?`<p class="ln-m">${esc(x.why)}</p>`:''}</li>`}).join('')+`</ul></details>`).join('')
+      // 지금 낼 카드의 이번 달(2달 합산 카드는 이번 기간) 쓴 금액과 남은 실적·한도
+      const cs=x.now?U:x.card,lft=(()=>{if(!cs||cs.c.none||cs.c.closing)return '';const {c,s}=cs,b=v=>`<b>${krw(v)}</b>`;
+        if(!c.mon&&c.cap>0)return s.thisM<c.cap?`${mN(now,0)}월 ${b(s.thisM)} 씀 · ${krw(c.cap)}까지 <em>${krw(c.cap-s.thisM)} 남음</em>`:`${mN(now,0)}월 ${b(s.thisM)} 씀 · <em class="ok">✓ ${krw(c.cap)} 한도 다 씀</em>`;
+        if(!c.mon)return `${mN(now,0)}월 ${b(s.thisM)} 씀 · 실적 조건 없음`;
+        if(c.k>1&&!s.need)return s.nneed?`${s.nlabel} ${b(s.nxt)} 씀 · ${krw(c.mon)}까지 <em>${krw(s.nneed)} 남음</em> <small>(${s.label} ✓)</small>`:`${s.nlabel} ${b(s.nxt)} 씀 · <em class="ok">✓ ${krw(c.mon)} 채움</em>`;
+        return s.need?`${s.label} ${b(s.cur)} 씀 · ${krw(c.mon)}까지 <em${cs===U?' class="hot"':''}>${krw(s.need)} 남음</em>`:`${s.label} ${b(s.cur)} 씀 · <em class="ok">✓ ${krw(c.mon)} 채움</em>`})();
+      return `<li><div class="pl-h"><b>${esc(x.place)}</b>${why}${nw}</div><p class="pl-use">${x.now?`${esc(cardShort(U.c.name))} <small>${krw(U.u.need)} 채울 때까지, 그다음은 ${esc(use)}</small>`:esc(use)}</p>${lft?`<p class="pl-left">${lft}</p>`:''}${x.app?`<p class="pl-app">＋ ${esc(x.app)}</p>`:''}${x.why?`<p class="ln-m">${esc(x.why)}</p>`:''}</li>`}).join('')+`</ul></details>`).join('')
      +(placeNote?`<p class="note">${esc(placeNote)}</p>`:'')}
   h+='</div>';
   // ④ 대출별 우대금리 조건
