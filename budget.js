@@ -824,7 +824,8 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
         if(!c.mon)return `${mN(now,0)}월 ${b(s.thisM)} 씀 · 실적 조건 없음`;
         if(c.k>1&&!s.need)return s.nneed?`${s.nlabel} ${b(s.nxt)} 씀 · ${krw(c.mon)}까지 <em>${krw(s.nneed)} 남음</em> <small>(${s.label} ✓)</small>`:`${s.nlabel} ${b(s.nxt)} 씀 · <em class="ok">✓ ${krw(c.mon)} 채움</em>`;
         return s.need?`${s.label} ${b(s.cur)} 씀 · ${krw(c.mon)}까지 <em${cs===U?' class="hot"':''}>${krw(s.need)} 남음</em>`:`${s.label} ${b(s.cur)} 씀 · <em class="ok">✓ ${krw(c.mon)} 채움</em>`})();
-      return `<li><div class="pl-h"><b>${esc(x.place)}</b>${why}${nw}</div><p class="pl-use">${x.now?`${esc(cardShort(U.c.name))} <small>${krw(U.u.need)} 채울 때까지, 그다음은 ${esc(use)}</small>`:esc(use)}</p>${lft?`<p class="pl-left">${lft}</p>`:''}${x.app?`<p class="pl-app">＋ ${esc(x.app)}</p>`:''}${x.why?`<p class="ln-m">${esc(x.why)}</p>`:''}</li>`}).join('')+`</ul></details>`).join('')
+      const pay=SPAY&&!SPAY_SKIP.test(x.g+' '+x.place);
+      return `<li><div class="pl-h"><b>${esc(x.place)}</b>${why}${nw}</div><p class="pl-use">${pay?`<a class="pl-pay" href="${SPAY}" aria-label="삼성페이 열기">`:''}${x.now?`${esc(cardShort(U.c.name))} <small>${krw(U.u.need)} 채울 때까지, 그다음은 ${esc(use)}</small>`:esc(use)}${pay?' <span class="pl-pay-i">삼성페이 ›</span></a>':''}</p>${lft?`<p class="pl-left">${lft}</p>`:''}${x.app?(MB_RE.test(x.app)?`<button type="button" class="pl-app pl-bc" data-mb="${esc(x.app)}">＋ ${esc(x.app)} ${mbGet(x.app)?'<span class="ln-t">바코드 보기</span>':'<span class="ln-t mut">등록 필요</span>'}</button>`:`<p class="pl-app">＋ ${esc(x.app)}</p>`):''}${x.why?`<p class="ln-m">${esc(x.why)}</p>`:''}</li>`}).join('')+`</ul></details>`).join('')
      +(placeNote?`<p class="note">${esc(placeNote)}</p>`:'')}
   h+='</div>';
   // ④ 대출별 우대금리 조건
@@ -836,7 +837,47 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
     const sv=m?`<p class="ln-sv${ok===true?' ok':''}">${ok===true?'':ok===false?'채우면 ':''}월 약 <b>${won(m)}</b> · 연 약 ${won(m*12)} ${ok===true?'아끼는 중':ok===false?'아껴요':'아낄 수 있어요'}${grace?' · 유예가 끝나면 실적을 채워야 해요':''}</p>`:'';
     return `<li><div class="ln-h"><b>${esc(x.nm)}${!isNaN(x.cut)?` <small>−${x.cut}%p</small>`:''}</b>${x.nm==='-'?'':tag}</div>${sv}<p>${esc(x.cond)}</p>${how?`<p class="ln-how">${how}</p>`:''}${x.memo?`<p class="ln-m">${esc(x.memo)}</p>`:''}</li>`}).join('')+`</ul></section>`}).join('')
    +`<p class="note">카드 실적은 뱅샐 지출 기록과 폰 결제 알림으로 계산해요. 무이자할부, 상품권처럼 카드사·은행이 빼는 결제는 여기서 못 빼요. 정확한 값은 은행 앱의 금리특약 조회로 확인해 주세요.</p></div>`;
-  box.innerHTML=h;cardSub(CSUB)}
+  box.innerHTML=h;box.querySelectorAll('[data-mb]').forEach(b=>b.onclick=()=>openBarcode(b.dataset.mb));cardSub(CSUB)}
+// 사용처 추천 카드 이름 누르면 삼성페이(삼성 월렛) 앱 열기. 안드로이드만. 카드 고르기·지문 창은 공개 연결이 없어 앱 열기까지만
+const SPAY=/Android/i.test(navigator.userAgent)?'intent://launch#Intent;scheme=samsungpay;package=com.samsung.android.spay;end':'';
+const SPAY_SKIP=/온라인|쇼핑몰|네이버|쿠팡|배달|구독|인터넷/;
+// 사용처 멤버십 바코드: 번호는 이 기기(localStorage)에만 저장, 시트·저장소엔 안 올림. Code128로 그려서 계산대에서 바로 찍기
+const MB_RE=/바코드|멤버십|포인트/,MBK='mb.codes';
+const mbAll=()=>{try{return JSON.parse(localStorage.getItem(MBK)||'{}')}catch(e){return {}}};
+const mbGet=k=>mbAll()[k]||'';
+function mbSet(k,v){const A=mbAll();if(v)A[k]=v;else delete A[k];localStorage.setItem(MBK,JSON.stringify(A))}
+const C128='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+// 숫자만이고 짝수 자리면 C(두 자리씩, 짧게), 아니면 B. 숫자 홀수 자리는 B로 첫 글자 → C로 나머지
+function c128(t){let v=[];const dig=/^\d+$/.test(t);
+  if(dig&&t.length>=4){let i=0;if(t.length%2){v=[104,t.charCodeAt(0)-32,99];i=1}else v=[105];for(;i<t.length;i+=2)v.push(+t.substr(i,2))}
+  else{v=[104];for(const ch of t){const c=ch.charCodeAt(0);if(c<32||c>126)return null;v.push(c-32)}}
+  let sum=v[0];for(let i=1;i<v.length;i++)sum+=v[i]*i;v.push(sum%103,106);
+  const w=v.map(x=>C128[x]).join('');let x=10,r='';for(let i=0;i<w.length;i++){const n=+w[i];if(i%2===0)r+=`<rect x="${x}" y="0" width="${n}" height="60"/>`;x+=n}
+  return `<svg class="mb-svg" viewBox="0 0 ${x+10} 60" preserveAspectRatio="none" role="img" aria-label="바코드 ${esc(t)}"><rect width="${x+10}" height="60" fill="#fff"/><g fill="#000">${r}</g></svg>`}
+const mbClean=v=>String(v||'').replace(/[\s-]/g,'');
+function openBarcode(k){const box=$('rcsheet');if(!box)return;let edit=!mbGet(k);
+  const draw=()=>{const n=mbGet(k),svg=n&&c128(n);
+    box.innerHTML=`<div class="rc-in mb-in" role="dialog" aria-modal="true" aria-label="멤버십 바코드"><div class="rc-grab"></div>
+     <div class="rc-h"><b>${esc(k.replace(/\s*바코드\s*$/,''))}</b><span>${n&&!edit?'계산대에서 이 화면을 보여 주세요':'등록 필요 · 멤버십 앱의 바코드 번호를 넣어 주세요'}</span></div>
+     ${n&&!edit?`<div class="mb-box">${svg||'<p class="note">이 번호는 바코드로 못 그려요(영문·숫자만 돼요)</p>'}<p class="mb-num">${esc(n.replace(/(.{4})(?=.)/g,'$1 '))}</p></div>
+       <div class="rc-f"><button class="btn ghost" id="mbedit" type="button">바꾸기</button><button class="btn ghost" id="mbdel" type="button">지우기</button><button class="btn" id="mbclose" type="button">닫기</button></div>`
+     :`<div class="rc-note"><input id="mbin" type="text" inputmode="numeric" maxlength="40" placeholder="바코드 아래 숫자 (예: 1234 5678 9012 3456)" value="${esc(n)}" autocomplete="off"><button class="btn" id="mbsave" type="button">등록</button></div>
+       <p class="note mb-tip">번호는 이 폰에만 저장돼요. 앱의 바코드 화면 아래 숫자를 그대로 넣으면 돼요.</p>
+       <div class="rc-f">${n?'<button class="btn ghost" id="mbcancel" type="button">취소</button>':''}<button class="btn ghost" id="mbclose" type="button">닫기</button></div>`}</div>`;
+    const q=id=>box.querySelector('#'+id);
+    q('mbclose').onclick=close;
+    if(q('mbedit'))q('mbedit').onclick=()=>{edit=true;draw();q('mbin')?.focus()};
+    if(q('mbdel'))q('mbdel').onclick=()=>{mbSet(k,'');edit=true;draw();render()};
+    if(q('mbcancel'))q('mbcancel').onclick=()=>{edit=false;draw()};
+    const inp=q('mbin');if(inp){const save=()=>{const v=mbClean(inp.value);if(!v)return inp.focus();if(!c128(v)){inp.setCustomValidity('영문·숫자만 넣어 주세요');inp.reportValidity();return}mbSet(k,v);edit=false;draw();render()};
+      q('mbsave').onclick=save;inp.oninput=()=>inp.setCustomValidity('');inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save()}}}};
+  const shut=()=>{box.hidden=true;document.body.classList.remove('rc-open')};
+  const close=()=>{shut();if(history.state&&history.state.rc)history.back()};
+  window.__rcShut=shut;window.__rcSave=null;
+  draw();box.hidden=false;document.body.classList.add('rc-open');
+  if(!(history.state&&history.state.rc))history.pushState({rc:1},'');
+  box.onclick=e=>{if(e.target===box)close()};
+  if(edit)setTimeout(()=>box.querySelector('#mbin')?.focus(),200)}
 // 카드 탭 하위 탭: 쓰는 순서 · 잔여 실적 · 사용처 · 대출 우대 (이 기기에 마지막 탭 기억)
 const CSUBS=['order','left','place','loan'];let CSUB=localStorage.getItem('card.sub');if(!CSUBS.includes(CSUB))CSUB='order';
 function cardSub(t,top){if(!CSUBS.includes(t))t='order';CSUB=t;localStorage.setItem('card.sub',t);
