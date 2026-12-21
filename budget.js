@@ -226,7 +226,8 @@ const BK={};
 function bankRows(){if(BK.d===data&&BK.rows)return BK.rows.map(x=>({...x}));const b=tabRows(sheet('지출'),2),old=tabRows(sheet('지난 지출'),-1e6);
   const first=b.reduce((a,x)=>!a||x.ds<a?x.ds:a,''),o=first?old.filter(x=>x.ds<first):old,oldLast=o.reduce((a,x)=>x.ds>a?x.ds:a,'');
   BK.d=data;BK.rows=b.concat(o);BK.gap=oldLast&&first?Math.round((pd(first)-pd(oldLast))/864e5):0;BK.oldLast=oldLast;BK.first=first;return BK.rows.map(x=>({...x}))}
-function budgets(){const t=sheet('예산');if(!t)return [];const ci=col(t,/분류/),ai=col(t,/예산/);return t.rows.map(r=>({cat:catN(String(r[ci])),amt:num(r[ai])})).filter(x=>x.cat&&!isNaN(x.amt))}
+// '고정' 열(사용자 12/21: 필수 분류는 최근 3개월 평균 그대로)에 값(O 등)이 있으면 비중으로 안 나누고 B열 금액 그대로 씀
+function budgets(){const t=sheet('예산');if(!t)return [];const ci=col(t,/분류/),ai=col(t,/예산/),fi=col(t,/고정/);return t.rows.map(r=>({cat:catN(String(r[ci])),amt:num(r[ai]),fixed:fi>=0&&/^(o|ㅇ|○|●|y|yes|true|고정|필수|1|✓|v)$/i.test(String(r[fi]??'').trim())})).filter(x=>x.cat&&!isNaN(x.amt))}
 // 고정지출 탭. 선택 열: 기준월(명세서)=금액이 몇 월 청구분인지, 자동 추정='카드:키워드'(지출 탭으로 청구액 추정), 기록 키워드=지출 탭에도 찍히는 고정비(이중 계산 방지), 더하기(원)=지출 탭에 안 찍히는 할부 등
 function fixed(){const t=sheet('고정지출');if(!t)return [];const ni=col(t,/이름/),di=col(t,/일\)?$/),ai=col(t,/금액/),ki=col(t,/구분/),ci=col(t,/계좌/),mi=col(t,/기준월/),ui=col(t,/자동/),wi=col(t,/기록 키워드/),pi=col(t,/더하기/),xi=col(t,/확인 키워드/);
   const g=(r,i)=>i>=0?String(r[i]??'').trim():'';
@@ -966,9 +967,12 @@ function freeBudget(P,sp,all,off=0){const pr=planRows();if(!pr)return null;const
 
 // 분류별 예산: 이번 달 예산(고정비·할부 등 뺀 뒤 남는 돈)을 시트 '예산' 탭(과거 평균) 비중대로 나눔. 할부·정기결제는 이미 뺐으니 그 분류 몫에서도 빼고 비중 계산. 1천원 단위, 나머지는 가장 큰 분류에
 function catBudgets(free,rec,pots){const pc=new Set((pots||[]).map(p=>p.cat)),bs=budgets().filter(b=>!sepCat(b.cat)&&!pc.has(b.cat)),rc={},w={};for(const r of Object.values(rec||{})){const c=catN(String(r.cat||''));rc[c]=(rc[c]||0)+r.amt}
-  for(const b of bs)w[b.cat]=(w[b.cat]||0)+b.amt;const cats=Object.keys(w),base=cats.map(c=>Math.max(0,w[c]-(rc[c]||0))),W=base.reduce((a,x)=>a+x,0);
-  if(!(free>0)||!(W>0))return cats.map(c=>({cat:c,amt:0}));
-  const out=cats.map((c,i)=>({cat:c,amt:Math.floor(free*base[i]/W/1e3)*1e3}));const rest=free-out.reduce((a,x)=>a+x.amt,0),mx=out.reduce((a,x)=>x.amt>a.amt?x:a,out[0]);mx.amt+=rest;return out}
+  // 고정(필수) 분류는 B열 금액 그대로 먼저 주고, 남는 돈만 나머지 분류에 비중대로. 고정 합계가 쓸 수 있는 돈보다 크면 나머지는 0, short에 모자란 금액
+  const fx={};for(const b of bs)if(b.fixed)fx[b.cat]=(fx[b.cat]||0)+b.amt;for(const b of bs)if(!b.fixed&&b.cat in fx)fx[b.cat]+=b.amt;for(const c in fx)fx[c]=Math.max(0,fx[c]-(rc[c]||0));const fxSum=Object.values(fx).reduce((a,x)=>a+x,0),fxOut=Object.keys(fx).map(c=>({cat:c,amt:fx[c],fixed:true}));
+  for(const b of bs)if(!(b.cat in fx))w[b.cat]=(w[b.cat]||0)+b.amt;const cats=Object.keys(w),base=cats.map(c=>Math.max(0,w[c]-(rc[c]||0))),W=base.reduce((a,x)=>a+x,0),f2=Math.max(0,free||0)-fxSum;
+  const fin=o=>{o.fxSum=fxSum;o.short=fxSum>0?Math.max(0,fxSum-Math.max(0,free||0)):0;return o};
+  if(!(f2>0)||!(W>0))return fin([...fxOut,...cats.map(c=>({cat:c,amt:0}))]);
+  const out=cats.map((c,i)=>({cat:c,amt:Math.floor(f2*base[i]/W/1e3)*1e3}));const rest=f2-out.reduce((a,x)=>a+x.amt,0),mx=out.reduce((a,x)=>x.amt>a.amt?x:a,out[0]);mx.amt+=rest;return fin([...fxOut,...out])}
 
 // ── 숫자 자체 점검: 오래된 값, 서로 안 맞는 숫자를 찾아 경고(자산 탭 맨 위, 홈 배지) ──
 function checks(){const out=[],now=new Date(),t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()),age=d=>{const x=pd(d);return x?Math.round((t0-x)/864e5):null},md=d=>`${d.getMonth()+1}/${d.getDate()}`;
@@ -1050,7 +1054,7 @@ function render(){
       <p class="lt-eq">${FB?'예산':'예산 합계'} <b>${won(budget)}</b> − 사용한 금액 <b>${won(spent)}</b> = ${FB?'남은 돈':'남은 예산'} <b class="${left<0?'neg':''}">${won(left)}</b></p>
       ${FB?`<p class="uf-h">${tm} 예산 ${sg(FB.free)} = 들어오는 돈 − 고정비</p><ul>${FB.lines.map(l=>`<li><span>${esc(l[0])}</span><b class="${l[1]>0?'up':''}">${l[1]>0?'+':'−'}${krw(Math.abs(l[1]))}</b></li>`).join('')}</ul>
       <p class="note">${FB.recN?`할부·정기결제·고정비는 여기서 이미 빼서 '사용한 금액'에서도 빼요(${FB.recN}건 ${krw(FB.recSp)}).`:''}${FB.sepSp>0?` 세금 ${krw(FB.sepSp)}도 생활비와 따로 봐서 빼요.`:''}${(FB.pots||[]).map(p=>` ${esc(p.cat)}는 매달 ${krw(p.amt)}씩 따로 모아요. ${p.months?`지난달까지 ${p.carry<0?`넘게 쓴 ${krw(-p.carry)}을 빼서`:`남은 ${krw(p.carry)}을 더해`} `:''}${tm} 쓸 수 있는 돈 ${krw(Math.max(0,p.avail))}, 쓴 돈 ${krw(p.spent)}(사용한 금액에서 빼요). 안 쓰면 다음 달로 넘어가요.`).join('')} 수입·고정비는 시트 '적립 계산'·'고정지출' 탭, 주식모으기는 '주식모으기' 탭 기준.</p>`:''}
-      ${lr.length?`<p class="uf-h">분류별 예산과 ${tm} 쓴 돈</p>${FB?(Math.abs(bsum-FB.free)<1?`<p class="note">예산 ${sg(FB.free)}을 시트 '예산' 탭에 정해 둔 분류별 금액 비중대로 나눴어요. 할부·정기결제는 위에서 이미 뺐으니 표에도 안 넣어요.</p>`:`<p class="note">${FB.free>0?'시트 예산 탭에 나눌 비중이 없어서':'고정비를 빼면 남는 돈이 없어서'} 분류별 예산을 나누지 못했어요. 위 '남은 돈'이 이번 달 기준이에요.</p>`):''}<table class="lt-t"><thead><tr><th>분류</th><th>예산</th><th>쓴 돈</th><th>남은 돈</th></tr></thead><tbody>
+      ${lr.length?`<p class="uf-h">분류별 예산과 ${tm} 쓴 돈</p>${FB?(bsE.short>0?`<p class="note neg">필수(고정) 분류 합계 ${krw(bsE.fxSum)}가 쓸 수 있는 돈 ${krw(Math.max(0,FB.free))}보다 ${krw(bsE.short)} 많아요. 필수는 최근 평균 그대로 두고 나머지 분류는 0원이에요.</p>`:Math.abs(bsum-FB.free)<1?`<p class="note">예산 ${sg(FB.free)}을 시트 '예산' 탭에 정해 둔 분류별 금액 비중대로 나눴어요. 할부·정기결제는 위에서 이미 뺐으니 표에도 안 넣어요.</p>`:`<p class="note">${FB.free>0?'시트 예산 탭에 나눌 비중이 없어서':'고정비를 빼면 남는 돈이 없어서'} 분류별 예산을 나누지 못했어요. 위 '남은 돈'이 이번 달 기준이에요.</p>`):''}<table class="lt-t"><thead><tr><th>분류</th><th>예산</th><th>쓴 돈</th><th>남은 돈</th></tr></thead><tbody>
       ${lr.map(r=>`<tr><td>${esc(r.c)}</td><td>${r.b?krw(r.b):'–'}</td><td>${krw(r.u)}</td><td class="${r.l<0?'neg':''}">${r.b?sg(r.l):'–'}</td></tr>`).join('')}
       <tr class="sum"><td>합계</td><td>${krw(bsum)}</td><td>${krw(abT)}</td><td class="${bsum-abT<0?'neg':''}">${sg(bsum-abT)}</td></tr></tbody></table>
       ${how?`<p class="note"><b>예산 정한 방법</b> · ${esc(how)}</p>`:''}
@@ -1065,10 +1069,10 @@ function render(){
   const by={};for(const x of (FB?[...used,...FB.potRows,...sp.filter(x=>sepCat(x.cat))]:sp))by[x.cat]=(by[x.cat]||0)+x.amt;
   const cH=[...new Set([...bsE.map(b=>b.cat),...(FB?FB.pots:[]).map(p=>p.cat)])],cats=[...cH,...Object.keys(by).filter(c=>!cH.includes(c))].sort((a,b)=>sepCat(a)-sepCat(b));
   const pace=offset===0?elapsed/daysAll:1;
-  $('bcats').innerHTML=cats.length?cats.map(c=>{const b=bsE.filter(x=>x.cat===c).reduce((a,x)=>a+x.amt,0),s=by[c]||0,r=b?s/b:(s>0?1.01:0);
+  $('bcats').innerHTML=(FB&&bsE.short>0?`<p class="note neg">필수 분류만으로 ${krw(bsE.short)} 모자라요(필수 ${krw(bsE.fxSum)} · 쓸 수 있는 돈 ${krw(Math.max(0,FB.free))}).</p>`:'')+(cats.length?cats.map(c=>{const b=bsE.filter(x=>x.cat===c).reduce((a,x)=>a+x.amt,0),s=by[c]||0,r=b?s/b:(s>0?1.01:0);
     const pt=FB&&(FB.pots||[]).find(p=>p.cat===c);if(pt){const av=Math.max(0,pt.avail),rr=av?s/av:(s>0?1.01:0);return `<div class="cat"><div class="ch"><b>${esc(c)} <small>따로 모음 · 매달 ${krw(pt.amt)}${pt.carry?` · 이월 ${pt.carry<0?'−'+krw(-pt.carry):'+'+krw(pt.carry)}`:''}</small></b><span>${krw(s)} / ${krw(av)}</span></div>${bar(rr,rr>1?'over':'')}</div>`}
     if(sepCat(c))return s?`<div class="cat sep"><div class="ch"><b>${esc(c)} <small>생활비와 따로</small></b><span>${krw(s)}</span></div></div>`:'';
-    return `<div class="cat"><div class="ch"><b>${esc(c)}</b><span>${krw(s)}${b?` / ${krw(b)}`:''}</span></div>${bar(r,r>1?'over':r>pace+.1?'warn':'')}</div>`}).join(''):'<p class="note">시트 \'예산\' 탭에 분류와 월 예산을 넣어 주세요.</p>';
+    return `<div class="cat"><div class="ch"><b>${esc(c)}</b><span>${krw(s)}${b?` / ${krw(b)}`:''}</span></div>${bar(r,r>1?'over':r>pace+.1?'warn':'')}</div>`}).join(''):'<p class="note">시트 \'예산\' 탭에 분류와 월 예산을 넣어 주세요.</p>');
   const fx=fixedIn(P.s,P.e),inc=fx.filter(f=>f.kind==='수입').reduce((a,f)=>a+f.amt,0),out=fx.filter(f=>f.kind==='지출').reduce((a,f)=>a+f.amt,0);
   const PC=paidCheck(fx,P.s,P.e);
   $('bfixed').innerHTML=fx.length?fx.map(f=>`<li class="${paidCls(f,PC.on,t0)}"><span class="d">${f.date.getMonth()+1}/${f.date.getDate()}</span><span class="n">${esc(f.name)}<small>${esc(f.acct)}${srcTag(f)}</small>${paidTag(f,PC.on)}</span><b class="${f.kind==='수입'?'up':f.kind==='이체'?'mut':''}">${f.kind==='수입'?'+':f.kind==='이체'?'↔':'−'}${krw(f.amt)}</b></li>`).join('')+
