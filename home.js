@@ -87,6 +87,7 @@ window.renderRetire=()=>{
 };
 
 window.renderHold=()=>{
+  window.renderStk&&renderStk(); // 가계부 탭 '지금 주식 잔액'도 같은 값으로
   const H=window.holdings&&holdings(),K=window.fmtKRW;if(!H||!H.items.length)return;
   const q=window.MARKET?.quotes||{};
   $('hold').innerHTML=`<div class="figs"><div class="fig key"><span>평가액 합계</span><b>${uh(K(H.total))}</b><small>${H.cost?`산 돈 ${K(H.cost)} 대비 <i class="${pcls(H.costV/H.cost-1)}">${pc(H.costV/H.cost-1)}</i>`:''}${H.fx?` · 환율 ${H.fx.toFixed(0)}원`:''}</small></div></div>
