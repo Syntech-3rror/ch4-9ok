@@ -687,3 +687,22 @@ main>.tab .subnav::before{left:calc(-1*var(--gx));right:calc(-1*var(--gx))}
 .an-tx .d{font-size:13px;color:var(--mut)}.an-tx li .n{min-width:0;font-size:14px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.an-tx li .n small{display:block;font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
 .an-tx li b{font-size:14px;min-width:0;text-align:right;font-variant-numeric:tabular-nums}
 .an-more{width:100%;min-height:44px;border:0;border-top:1px solid var(--line);background:none;color:var(--q);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+
+/* 가계부 맨 위: 받은 돈 − 쓴 돈 = 남은 돈(상자 없이 구분선만) */
+#bsum .mf,#bsum .mf-b{grid-column:1/-1}
+#bsum .mf-r{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:4px 12px;width:100%;padding:14px var(--gx);border:0;border-radius:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+#bsum .mf-r+.mf-r{border-top:1px solid var(--line)}
+#bsum .mf-r .n{font-size:16px;font-weight:600}
+#bsum .mf-r .n i{display:inline-block;width:20px;font-style:normal;font-weight:700;color:var(--mut)}
+#bsum .mf-r b{font-size:clamp(22px,6.4vw,28px);font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#bsum .mf-r small{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 12px;padding-left:20px;font-size:13px;line-height:1.5;color:var(--mut)}
+#bsum .mf-r small span{white-space:nowrap}
+#bsum .mf-r .neg,#flowd small.neg{color:var(--up)}
+#bsum .mf-r.left{border-top:2px solid var(--ink)}
+#bsum .mf-r.left .n{font-weight:800}
+#bsum .mf-r.left b{font-size:clamp(28px,8.6vw,36px);color:var(--q)}
+#bsum .mf-r.left.minus b{color:var(--up)}
+#bsum .mf-b{margin:0;padding:10px var(--gx);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
+#bsum .mf-b b{color:var(--ink)}
+#flowd li small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+#bsum details.fb{scroll-margin-top:124px}
