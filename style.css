@@ -673,3 +673,17 @@ main>.tab .subnav::before{left:calc(-1*var(--gx));right:calc(-1*var(--gx))}
 /* 사용처: 카드 이름 아래 이번 달 쓴 금액·남은 실적 */
 .pl-left{margin:3px 0 0;font-size:13px;color:var(--mut)}.pl-left b{color:var(--ink);font-weight:700}
 .pl-left em{font-style:normal;font-weight:700;color:var(--q)}.pl-left em.hot{color:var(--warn)}.pl-left em.ok{color:var(--mut);font-weight:600}.pl-left small{font-size:12px}
+
+/* 분석 탭: 분류를 누르면 펼쳐지는 내역(상자 없이 구분선만) */
+.an-cat{cursor:pointer;-webkit-tap-highlight-color:transparent}.an-cat:active,.an-tx li:active{opacity:.6}
+:is(.an-cat,.an-tx li,.an-more):focus-visible{outline:2px solid var(--q);outline-offset:2px}
+.an-go{flex:none;width:10px;text-align:center;color:var(--mut);font-size:18px;line-height:1;transition:transform .15s}.an-cat[aria-expanded=true] .an-go{transform:rotate(90deg)}
+.an-cat[aria-expanded=true] .n{font-weight:700}.an-leg li.an-cat>.an-go{font-size:18px;text-align:center}
+.an-leg li.an-cat{grid-template-columns:12px 1fr auto 76px 10px;padding:9px 0}.an-leg li.an-cat>span:nth-last-child(2){text-align:right;font-size:12px;color:var(--mut)}
+:is(.an-list,.an-leg) li.an-sub{display:block;padding:0 0 10px 20px;border-top:0}
+.an-sub p{margin:0;padding:2px 0 8px;font-size:12.5px;color:var(--mut)}
+.an-tx{list-style:none;margin:0;padding:0}
+:is(.an-list,.an-leg) .an-tx li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.an-tx .d{font-size:13px;color:var(--mut)}.an-tx li .n{min-width:0;font-size:14px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.an-tx li .n small{display:block;font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
+.an-tx li b{font-size:14px;min-width:0;text-align:right;font-variant-numeric:tabular-nums}
+.an-more{width:100%;min-height:44px;border:0;border-top:1px solid var(--line);background:none;color:var(--q);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
