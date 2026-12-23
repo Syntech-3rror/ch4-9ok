@@ -718,3 +718,6 @@ main>.tab .subnav::before{left:calc(-1*var(--gx));right:calc(-1*var(--gx))}
 #bsum .mf-x{grid-column:1/-1}#momd summary{opacity:1}#momd summary span{color:var(--ink)}
 #momd td small{display:block;font-size:11.5px;color:var(--mut)}
 #bsum .mf-r .mom{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+/* 분류별 월 추이의 고정비 칸 */
+:root{--fixc:light-dark(#3b4553,#c5ccd6)}
+:is(.an-list,.an-leg) .an-fx li{cursor:default}.an-fx li:active{opacity:1}

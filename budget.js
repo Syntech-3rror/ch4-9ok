@@ -229,9 +229,9 @@ function bankRows(){if(BK.d===data&&BK.rows)return BK.rows.map(x=>({...x}));cons
 // '고정' 열(사용자 12/21: 필수 분류는 최근 3개월 평균 그대로)에 값(O 등)이 있으면 비중으로 안 나누고 B열 금액 그대로 씀
 function budgets(){const t=sheet('예산');if(!t)return [];const ci=col(t,/분류/),ai=col(t,/예산/),fi=col(t,/고정/);return t.rows.map(r=>({cat:catN(String(r[ci])),amt:num(r[ai]),fixed:fi>=0&&/^(o|ㅇ|○|●|y|yes|true|고정|필수|1|✓|v)$/i.test(String(r[fi]??'').trim())})).filter(x=>x.cat&&!isNaN(x.amt))}
 // 고정지출 탭. 선택 열: 기준월(명세서)=금액이 몇 월 청구분인지, 자동 추정='카드:키워드'(지출 탭으로 청구액 추정), 기록 키워드=지출 탭에도 찍히는 고정비(이중 계산 방지), 더하기(원)=지출 탭에 안 찍히는 할부 등
-function fixed(){const t=sheet('고정지출');if(!t)return [];const ni=col(t,/이름/),di=col(t,/일\)?$/),ai=col(t,/금액/),ki=col(t,/구분/),ci=col(t,/계좌/),mi=col(t,/기준월/),ui=col(t,/자동/),wi=col(t,/기록 키워드/),pi=col(t,/더하기/),xi=col(t,/확인 키워드/);
+function fixed(){const t=sheet('고정지출');if(!t)return [];const ni=col(t,/이름/),di=col(t,/일\)?$/),ai=col(t,/금액/),ki=col(t,/구분/),ci=col(t,/계좌/),mi=col(t,/기준월/),ui=col(t,/자동/),wi=col(t,/기록 키워드/),pi=col(t,/더하기/),xi=col(t,/확인 키워드/),mm=col(t,/메모/);
   const g=(r,i)=>i>=0?String(r[i]??'').trim():'';
-  return t.rows.map(r=>({name:String(r[ni]||''),day:num(r[di]),amt:num(r[ai]),kind:String(r[ki]||'지출'),acct:r[ci]??'',asOf:g(r,mi).slice(0,7),auto:g(r,ui),kws:g(r,wi).split(',').map(x=>x.trim()).filter(Boolean),plus:num(g(r,pi))||0,chk:g(r,xi)})).filter(x=>x.name&&!isNaN(x.day))}
+  return t.rows.map(r=>({name:String(r[ni]||''),day:num(r[di]),amt:num(r[ai]),kind:String(r[ki]||'지출'),acct:r[ci]??'',memo:g(r,mm),asOf:g(r,mi).slice(0,7),auto:g(r,ui),kws:g(r,wi).split(',').map(x=>x.trim()).filter(Boolean),plus:num(g(r,pi))||0,chk:g(r,xi)})).filter(x=>x.name&&!isNaN(x.day))}
 // 카드값: 결제월 = 기준월이면 명세서 값, 아니면 '카드:키워드'로 전월 1일~말일 지출 기록 합(+더하기)을 추정, 둘 다 없으면 지난 값(오래됨 표시)
 // 이용기간(전월 1일~말일) 뱅샐 기록이 끝까지 있고 매칭이 1건 이상일 때만 추정. 진행 중인 달은 추정 안 함
 function billEst(f,dd,force){if(!/^카드:/.test(f.auto))return null;const toks=f.auto.slice(3).split(',').map(t=>t.trim()).filter(Boolean),s=new Date(dd.getFullYear(),dd.getMonth()-1,1),e=new Date(dd.getFullYear(),dd.getMonth(),0);
@@ -641,12 +641,31 @@ function anCats(D){const by={};for(const x of D.avgSp)by[x.cat]=(by[x.cat]||0)+x
   return {items,tot,neg,net:tot+neg.reduce((a,e)=>a+e[1],0)}}
 // 3·12개월: 분류별 누적 막대(분류 순서·색 고정) + 분류 경계를 달마다 점선으로 이음
 function anOrder(){const at={};for(const x of spendRows())at[x.cat]=(at[x.cat]||0)+x.amt;return [...budgets().map(b=>b.cat),...Object.keys(at).sort((a,b)=>at[b]-at[a])].filter((c,i,a)=>a.indexOf(c)===i&&at[c]>0)}
-function anStack(n){const M=calN(n,AN.off),all=spendRows(),order=anOrder(),keys=order.slice(0,7).concat(['기타']),pal=dark()?PALD:PAL;
+// 분류별 월 추이에 넣는 고정비(사용자 12/24): 고정지출 탭 지출 항목 중 카드값과 메모에 '엄마 몫'이 있는 줄을 뺀 것의 실제 출금액(결제 일정 확인과 같은 규칙).
+// + 적립 계산 탭 구분 '상계' 줄(통장에는 안 찍히고 엄마 분담금에서 까는 본인 할부. 매달 정한 금액). 카드로 나가는 볼보 할부는 카드값에 섞여 지출 기록에도 없어 안 들어감.
+// 아직 안 나간 항목은 0원 + '예정'. 입출금 기록이 시작되기 전 달은 null(그때 지출 기록에는 관리비 등이 따로 들어 있어 더하면 겹침)
+const FXC={};
+function fixMonths(M){const ck=M.map(P=>+P.s).join()+'|'+ymd(new Date());if(FXC.d===data&&FXC.k===ck)return FXC.v;const v=fixMonths0(M);Object.assign(FXC,{d:data,k:ck,v});return v}
+function fixMonths0(M){const L=bankLog();if(!L||!L.first)return M.map(()=>null);const now=new Date(),t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const card=f=>!!(f.auto||f.asOf)||/카드/.test(f.name),off=(planRows()||[]).filter(x=>x.kind==='상계'&&x.amt>0);
+  return M.map(P=>{if(P.s<L.first)return null;const ym=ymOf(P.e),fl=fixedIn(P.s,P.e).filter(f=>f.kind==='지출');paidCheck(fl,P.s,P.e);
+    const it=fl.filter(f=>!card(f)&&!/엄마 몫/.test(f.memo)).map(f=>{const s=f.st,o={name:f.name,date:f.date};
+      if(s&&(s.k==='done'||s.k==='part'))return {...o,amt:s.real,date:s.used[s.used.length-1].date,sub:s.k==='part'?'일부만 나감':''};
+      if(f.date>t0||(s&&['wait','today','pend'].includes(s.k)))return {...o,amt:0,sub:`예정 ${won(f.amt)}`};
+      return s?{...o,amt:0,sub:'출금 기록 없음'}:{...o,amt:f.amt,sub:'고정지출 탭 금액'}});
+    for(const x of off)if((!x.start||ym>=x.start)&&(!x.end||ym<=x.end))it.push({name:x.name,date:null,amt:x.amt*1e4,sub:'엄마 분담금과 상계'});
+    return {it,tot:it.reduce((a,x)=>a+x.amt,0)}})}
+const FIXK='고정비';
+function anFixRows(k,F,span){if(!AN.cats.has(k))return '';const L=F.it.slice().sort((a,b)=>b.amt-a.amt||(a.date||0)-(b.date||0));
+  return `<li class="an-sub"><p>${esc(span)} ${L.length}개 · 합계 ${won(F.tot)}</p><ul class="an-tx an-fx">${L.map(x=>`<li><span class="d">${x.date?md(x.date):'매달'}</span><span class="n">${esc(x.name)}${x.sub?`<small>${esc(x.sub)}</small>`:''}</span><b>${won(x.amt)}</b></li>`).join('')}</ul></li>`}
+function anStack(n){const M=calN(n,AN.off),all=spendRows(),FX=fixMonths(M),kw=fixedKw(),order=anOrder(),keys=order.slice(0,7).concat(['기타']),pal=dark()?PALD:PAL;
   const cols=keys.map((k,i)=>i<7?pal[i]:'var(--g3)');
-  const T=M.map(P=>{const v=keys.map(()=>0);for(const x of all)if(x.date>=P.s&&x.date<=P.e){const i=order.indexOf(x.cat);v[i>=0&&i<7?i:7]+=x.amt}
-    const vv=v.map(a=>Math.max(0,a));return {P,live:P.s.getTime()===calP(0).s.getTime(),v:vv,tot:vv.reduce((a,b)=>a+b,0)}});
+  // 고정비는 맨 아래 칸. 지출 기록에도 찍히는 고정비(흥국화재 등)는 분류에서 빼서 두 번 안 셈
+  keys.unshift(FIXK);cols.unshift('var(--fixc)');
+  const T=M.map((P,m)=>{const v=keys.map(()=>0),F=FX[m];if(F)v[0]=F.tot;for(const x of all)if(x.date>=P.s&&x.date<=P.e&&!(F&&isFixedRow(x,kw))){const i=order.indexOf(x.cat);v[i>=0&&i<7?i+1:8]+=x.amt}
+    const vv=v.map(a=>Math.max(0,a));return {P,F,live:P.s.getTime()===calP(0).s.getTime(),v:vv,tot:vv.reduce((a,b)=>a+b,0)}});
   // 실제로 쓴 분류만
-  const use=keys.map((k,i)=>T.some(t=>t.v[i]>0));return {T,etc:use[keys.length-1]?use.filter(Boolean).length-1:-1,keys:keys.filter((k,i)=>use[i]),cols:cols.filter((c,i)=>use[i]),T2:T.map(t=>({...t,v:t.v.filter((a,i)=>use[i])}))}}
+  const use=keys.map((k,i)=>T.some(t=>t.v[i]>0));return {T,kw,fix:use[0]?0:-1,noFix:FX.some(f=>!f),etc:use[keys.length-1]?use.filter(Boolean).length-1:-1,keys:keys.filter((k,i)=>use[i]),cols:cols.filter((c,i)=>use[i]),T2:T.map(t=>({...t,v:t.v.filter((a,i)=>use[i])}))}}
 function anStackSvg(S,sel){const T=S.T2,W=360,H=184,pl=4,pr=4,pt=22,pb=20,n=T.length,bw=(W-pl-pr)/n,w=Math.min(46,bw*(n>6?0.58:0.42)),mx=Math.max(...T.map(t=>t.tot),1)*1.05;
   const y=v=>pt+(H-pt-pb)*(1-v/mx),X=i=>pl+i*bw+(bw-w)/2;
   const cum=T.map(t=>{let a=0;return t.v.map(v=>a+=v)});
@@ -913,12 +932,12 @@ function renderAnalysis(){const box=$('ban');if(!box)return;const D=anData(),spa
       ${C.tot?`<div class="an-stack">${C.items.map(x=>`<i style="flex:${x.v};background:${x.col}" title="${esc(x.c)} ${Math.round(x.v/C.tot*100)}%"></i>`).join('')}</div>
       <ul class="an-list">${C.items.map(x=>`<li ${anCatAttr(x.etc?'p:#etc':'p:'+x.c)}><span class="an-dot" style="background:${x.col}"></span><span class="n">${esc(x.c)}${x.etc?`<small>${esc(x.etc.join(', '))}</small>`:''}</span><span class="p">${Math.round(x.v/C.tot*100)}%</span><b>${krw(x.v)}</b>${go}</li>${anCatRows(x.etc?'p:#etc':'p:'+x.c,D.avgSp.filter(y=>x.etc?x.etc.includes(y.cat):y.cat===x.c),{span,div:D.div,cat:!!x.etc})}`).join('')}</ul><p class="note">분류를 누르면 내역이 나와요.</p>${C.neg.length?`<p class="note">환불이 결제보다 많은 분류(${C.neg.map(e=>`${esc(e[0])} −${krw(-e[1])}`).join(', ')})는 비중에서 뺐어요. 이 분류까지 더하면 모두 ${krw(C.net)}이에요.</p>`:''}`:'<p class="note">이 기간 지출 기록이 없어요.</p>'}</section>
      ${AN.range>0?(()=>{const S=anStack(D.n),n=S.T2.length,o7=anOrder().slice(0,7);if(AN.ssel==null||AN.ssel>=n)AN.ssel=n-1;const u=S.T2[AN.ssel];
-       return `<section class="card"><h3>분류별 월 추이 <small>최근 ${D.n}개월 · 누적</small></h3>${anStackSvg(S,AN.ssel)}
+       return `<section class="card"><h3>분류별 월 추이 <small>최근 ${D.n}개월 · 고정비 포함</small></h3>${anStackSvg(S,AN.ssel)}
         <div class="an-cap"><b>${u.P.label}${u.live?' (진행 중)':''}</b> ${krw(u.tot)}</div>
-        <ul class="an-leg">${S.keys.map((k,i)=>({k,i})).reverse().map(({k,i})=>{const v=u.v[i],pv=AN.ssel>0?S.T2[AN.ssel-1].v[i]:null,d=pv==null?null:v-pv;
-          return `<li ${anCatAttr(i===S.etc?'t:#etc':'t:'+k)}><span class="an-dot" style="background:${S.cols[i]}"></span><span class="n">${esc(k)}</span><b>${krw(v)}</b>${d==null?'<span></span>':`<span class="${d>0?'up':d<0?'dn':''}">${d>0?'▲':d<0?'▼':''}${krw(Math.abs(d))}</span>`}${go}</li>${anCatRows(i===S.etc?'t:#etc':'t:'+k,D.all.filter(x=>x.date>=u.P.s&&x.date<=u.P.e&&(i===S.etc?!o7.includes(x.cat):x.cat===k)),{span:u.P.label,cat:i===S.etc})}`}).join('')}</ul>
-        <p class="note">막대 순서는 아래부터 ${esc(S.keys[0]||'')} → 위로 고정이에요. 점선은 같은 분류의 경계를 달마다 이어서, 벌어지면 늘고 좁아지면 줄어든 거예요. 막대를 누르면 그 달 분류별 금액과 지난달 대비가 나오고, 분류를 누르면 그 달 내역이 나와요.</p></section>`})():''}
-     <section class="card"><h3>월별 지출 추이 <small>최근 12개월</small></h3>${anTrendSvg(T)}
+        <ul class="an-leg">${S.keys.map((k,i)=>({k,i})).reverse().map(({k,i})=>{const v=u.v[i],pv=AN.ssel>0?S.T2[AN.ssel-1].v[i]:null,d=pv==null?null:v-pv,fx=i===S.fix,ck=fx?'t:#fix':i===S.etc?'t:#etc':'t:'+k;
+          return `<li ${anCatAttr(ck)}><span class="an-dot" style="background:${S.cols[i]}"></span><span class="n">${esc(k)}</span><b>${krw(v)}</b>${d==null?'<span></span>':`<span class="${d>0?'up':d<0?'dn':''}">${d>0?'▲':d<0?'▼':''}${krw(Math.abs(d))}</span>`}${go}</li>${fx?(u.F?anFixRows(ck,u.F,u.P.label):''):anCatRows(ck,D.all.filter(x=>x.date>=u.P.s&&x.date<=u.P.e&&!(u.F&&isFixedRow(x,S.kw))&&(i===S.etc?!o7.includes(x.cat):x.cat===k)),{span:u.P.label,cat:i===S.etc})}`}).join('')}</ul>
+        <p class="note">막대에서 맨 아래 칸은 ${esc(S.keys[0]||'')}이고, 쌓는 순서는 달마다 같아요. 점선은 같은 분류의 경계를 달마다 이어서, 벌어지면 늘고 좁아지면 줄어든 거예요. 막대를 누르면 그 달 분류별 금액과 지난달 대비가 나오고, 분류를 누르면 그 달 내역이 나와요.${S.fix===0?` 고정비는 통장에서 실제로 나간 금액이고, 엄마 분담금으로 내는 우리은행 신용대출과 볼보 할부는 뺐어요.`:''}${S.fix===0&&S.noFix?' 입출금 기록이 없는 옛날 달에는 고정비가 없어요.':''}</p></section>`})():''}
+     <section class="card"><h3>월별 지출 추이 <small>최근 12개월 · 고정비 빼고</small></h3>${anTrendSvg(T)}
       <div class="an-cap"><b>${t.P.label}${t.live?' (진행 중)':''}</b> ${krw(t.tot)}${t.top.length?`<small>${t.top.map(([c,v])=>`${esc(c)} ${krw(v)}`).join(' · ')}</small>`:''}</div>
       <p class="note">막대를 누르면 그 달 많이 쓴 분류가 나와요. 평균선은 다 끝난 달만으로 계산해요.</p></section>`}
   else{const F=anFixed(D),R=anRank(D),all=F.fixTot+F.varTot,pal=dark()?PALD:PAL;
