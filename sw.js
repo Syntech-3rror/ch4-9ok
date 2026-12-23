@@ -1,6 +1,6 @@
 // 앱 화면과 시세 data.json은 캐시해 두고 캐시로 바로 연다(오프라인에서도 열림). 그와 동시에 뒤에서 새로 받아 캐시를 바꿔 둠(다음에 열 때 반영).
 // data.json이 새로 바뀌었으면 열린 화면에 알려서 바로 다시 그리게 함. 앱 코드 새 버전은 V가 바뀌면 설치→화면 새로 고침(index.html).
-const V='ch4-9ok-v129';
+const V='ch4-9ok-v130';
 const SHELL=['./','index.html','style.css','strategy.js','budget.js','home.js','data.json','manifest.webmanifest','icons/icon-192.png'];
 // 깃허브 페이지는 파일을 10분 동안 브라우저 캐시에 두라고 해서, 그냥 받으면 배포 직후에도 옛 파일이 옴 → 항상 서버에 새 버전인지 물어봄(cache:'no-cache')
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))));self.skipWaiting()});
