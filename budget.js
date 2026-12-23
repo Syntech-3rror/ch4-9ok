@@ -1020,7 +1020,10 @@ function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ym
     if(!rule||!L||P.s<L.first)return {amt:want,sub:want?[{name:'정해 둔 모으기',amt:want,st:'plan'}]:[]};
     const al=parseRule(rule).alts,by={};for(const x of L.rows)if(x.date>=P.s&&x.date<=P.e){const o=al.find(o=>ruleHitX(o,x));if(o){const n=o.w.join(' ');(by[n]=by[n]||{name:n,amt:0,st:'ok',n:0}).amt-=x.amt;by[n].n++}}
     const sub=Object.values(by),real=sub.reduce((a,x)=>a+x.amt,0),rest=t0<=P.e&&want>real?want-real:0;if(rest)sub.push({name:'이번 달에 더 들어갈 모으기',amt:rest,st:'plan'});return {amt:real+rest,sub}})();
-  const out=[{name:'생활비',amt:FB.spent},{name:'고정비',amt:fix.reduce((a,x)=>a+x.amt,0),sub:fix},{name:'할부·정기결제',amt:FB.recAct},{name:'주식 모으기',amt:inv.amt,sub:inv.sub},{name:'세금',amt:FB.sepSp},...FB.pots.map(p=>({name:p.cat,amt:p.spent}))].filter((o,i)=>!i||o.amt);
+  // 빌려준 돈(사용자 12/24): 적립 계산 탭 구분 '빌려준 돈' 줄의 확인 키워드로 나간 달의 쓴 돈에 넣음. 갚은 돈은 갚은 달 받은 돈(분담금)으로 잡혀서 두 달을 합치면 0
+  const lent=(()=>{const t=sheet('적립 계산'),k=t?col(t,/구분/):-1,n=t?col(t,/항목/):-1,c=t?col(t,/확인 키워드/):-1;if(!L||c<0)return [];
+    return t.rows.filter(r=>String(r[k]).trim()==='빌려준 돈'&&String(r[c]??'').trim()).map(r=>{const al=parseRule(r[c]).alts,h=L.rows.filter(x=>x.date>=P.s&&x.date<=P.e&&al.some(o=>ruleHitX(o,x)));return {name:String(r[n]),amt:h.reduce((a,x)=>a-x.amt,0),sub:h.map(x=>({name:'보낸 돈',amt:-x.amt,st:'ok',on:[x.date]}))}})})();
+  const out=[{name:'생활비',amt:FB.spent},{name:'고정비',amt:fix.reduce((a,x)=>a+x.amt,0),sub:fix},{name:'할부·정기결제',amt:FB.recAct},{name:'주식 모으기',amt:inv.amt,sub:inv.sub},...lent,{name:'세금',amt:FB.sepSp},...FB.pots.map(p=>({name:p.cat,amt:p.spent}))].filter((o,i)=>!i||o.amt);
   const got=inn.filter(x=>x.st!=='late').reduce((a,x)=>a+x.amt,0),spent=out.reduce((a,x)=>a+x.amt,0);
   return {inn,out,got,spent,left:got-spent}}
 
