@@ -1027,6 +1027,22 @@ function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ym
   const got=inn.filter(x=>x.st!=='late').reduce((a,x)=>a+x.amt,0),spent=out.reduce((a,x)=>a+x.amt,0);
   return {inn,out,got,spent,left:got-spent}}
 
+// 엄마 분담금 남은 잔액(사용자 12/24) = 받기로 한 돈 + 빌려준 돈 − 받은 돈. 시트 '엄마 분담금' 탭(구분·달·금액(만원)·메모):
+// '약속' = 그 달부터 달마다 받기로 한 금액(바뀌면 줄 추가), '지난 합계' = 첫 약속 달부터 그 달까지 받은 합계, '받은 돈' = 통장 기록에 없는 받은 돈, '통장 기록' = 이 달부터 입출금 기록으로 셈
+// 이번 달 몫은 1일부터 넣음. 받은 돈·빌려준 돈을 찾는 규칙은 고정지출 탭 '엄마 분담금', 적립 계산 탭 '빌려준 돈' 줄의 확인 키워드(moneyFlow와 같음)
+const ymCell=v=>{const x=String(v??'').match(/(\d{4})[-.\/](\d{1,2})/);return x?`${x[1]}-${x[2].padStart(2,'0')}`:''};
+function momShare(){const t=sheet('엄마 분담금');if(!t)return null;const k=col(t,/구분/),m=col(t,/^달/),a=col(t,/금액/);if(k<0||m<0||a<0)return null;
+  const R=t.rows.map(r=>({k:String(r[k]??'').trim(),ym:ymCell(r[m]),amt:num(r[a])*1e4})).filter(x=>x.ym),of=n=>R.filter(x=>x.k===n&&!isNaN(x.amt)).sort((a,b)=>a.ym<b.ym?-1:1);
+  const due=of('약속'),past=of('지난 합계').pop(),hand=of('받은 돈'),from=R.find(x=>x.k==='통장 기록')?.ym,L=bankLog();if(!due.length)return null;
+  const isM=n=>/엄마|어머니/.test(n),f=fixed().find(f=>f.kind==='수입'&&isM(f.name)&&f.chk),inR=f?parseRule(f.chk,true).alts.map(o=>({...o,no:o.no.filter(n=>n!=='대출')})):[];
+  const p=sheet('적립 계산'),pk=p?col(p,/구분/):-1,pn=p?col(p,/항목/):-1,pc=p?col(p,/확인 키워드/):-1,outR=pc<0?[]:p.rows.filter(r=>String(r[pk]).trim()==='빌려준 돈'&&isM(String(r[pn]))&&String(r[pc]??'').trim()).flatMap(r=>parseRule(r[pc]).alts);
+  const log=from&&L?L.rows.map(x=>({...x,ym:ymOf(x.date)})).filter(x=>x.ym>=from):[],now=ymOf(new Date()),nx=y=>{const [a,b]=y.split('-').map(Number);return ymOf(new Date(a,b,1))},sum=r=>r.reduce((t,x)=>t+Math.abs(x.amt),0);
+  const rows=[];let left=0;for(let y=due[0].ym,g=null;y<=now;y=nx(y)){const w=due.filter(x=>x.ym<=y).pop().amt;
+    if(past&&y<=past.ym){g=g||{from:y,due:0,lent:0,got:past.amt,list:[]};g.due+=w;g.ym=y;if(y===past.ym||y===now){g.left=left=g.due-g.got;rows.push(g)}continue}
+    const h=hand.filter(x=>x.ym===y),i=log.filter(x=>x.ym===y&&inR.some(o=>ruleHitX(o,x))).sort((a,b)=>a.date-b.date),l=log.filter(x=>x.ym===y&&outR.some(o=>ruleHitX(o,x))),r={ym:y,due:w,lent:sum(l),got:sum(h)+sum(i),list:i};
+    r.left=left=left+r.due+r.lent-r.got;rows.push(r)}
+  const T=q=>rows.reduce((t,r)=>t+r[q],0);return {rows,left,due:T('due'),lent:T('lent'),got:T('got'),ex:L&&L.ex}}
+
 // 분류별 예산: 이번 달 예산(고정비·할부 등 뺀 뒤 남는 돈)을 시트 '예산' 탭(과거 평균) 비중대로 나눔. 할부·정기결제는 이미 뺐으니 그 분류 몫에서도 빼고 비중 계산. 1천원 단위, 나머지는 가장 큰 분류에
 function catBudgets(free,rec,pots){const pc=new Set((pots||[]).map(p=>p.cat)),bs=budgets().filter(b=>!sepCat(b.cat)&&!pc.has(b.cat)),rc={},w={};for(const r of Object.values(rec||{})){const c=catN(String(r.cat||''));rc[c]=(rc[c]||0)+r.amt}
   // 고정(필수) 분류는 B열 금액 그대로 먼저 주고, 남는 돈만 나머지 분류에 비중대로. 고정 합계가 쓸 수 있는 돈보다 크면 나머지는 0, short에 모자란 금액
@@ -1126,19 +1142,26 @@ function render(){
   // 맨 위: 받은 돈 − 쓴 돈 = 남은 돈. 줄을 누르면 항목별 계산이 펼쳐짐
   const unit=t=>esc(t).replace(/(\d)(억|만|원|일|건)/g,'$1<em class="u">$2</em>'),dl=a=>[...new Set(a.map(md))].join('·'),stT=x=>x.st==='ok'?`${dl(x.on)} 들어옴`:x.st==='wait'?`${md(x.due)} 예정`:x.st==='late'?`${md(x.due)} 예정이었는데 들어온 기록 없음 · 합계에서 뺌`:'계획 금액(입금 기록으로 확인 못 함)';
   // 만 단위로 보이는 숫자끼리 빼도 맞게(658만 − 653만 = 5만) 큰 글씨는 반올림한 값끼리 뺌. 원 단위 정확한 값은 펼친 계산에
-  const mfTop=()=>{const r4=v=>Math.round(v/1e4)*1e4,ml=Math.abs(MF.left)>=1e4?r4(MF.got)-r4(MF.spent):MF.left,G=[['pay','월급'],...[...new Set(MF.inn.filter(x=>x.g==='share').map(x=>x.name))].map(n=>['share',n]),['bonus','상여']].map(([g,n])=>{const a=MF.inn.filter(x=>x.g===g&&(g!=='share'||x.name===n)&&x.st!=='late'),w=a.find(x=>x.st==='wait');return a.length?`<span>${esc(n)} ${krw(a.reduce((t,x)=>t+x.amt,0))}${w?`(${md(w.due)} 예정)`:a.some(x=>x.st==='plan')?'(계획)':''}</span>`:''}).filter(Boolean),lt=MF.inn.filter(x=>x.st==='late');
+  const mfTop=()=>{const r4=v=>Math.round(v/1e4)*1e4,ml=Math.abs(MF.left)>=1e4?r4(MF.got)-r4(MF.spent):MF.left,G=[['pay','월급'],...[...new Set(MF.inn.filter(x=>x.g==='share').map(x=>x.name))].map(n=>['share',n]),['bonus','상여']].map(([g,n])=>{const a=MF.inn.filter(x=>x.g===g&&(g!=='share'||x.name===n)&&x.st!=='late'),w=a.find(x=>x.st==='wait');return a.length?`<span${/엄마|어머니/.test(n)?' class="mom"':''}>${esc(n)} ${krw(a.reduce((t,x)=>t+x.amt,0))}${w?`(${md(w.due)} 예정)`:a.some(x=>x.st==='plan')?'(계획)':''}</span>`:''}).filter(Boolean),lt=MF.inn.filter(x=>x.st==='late');
     const row=(c,op,n,v,sub)=>`<button type="button" class="mf-r ${c}"><span class="n"><i aria-hidden="true">${op}</i>${n}</span><b>${unit(krw(v))}</b>${sub?`<small>${sub}</small>`:''}</button>`;
-    return `<div class="mf">${row('in','+','받은 돈',MF.got,G.join('')+lt.map(x=>`<span class="neg">${esc(x.name)} ${krw(x.amt)} ${offset===0?'아직 ':''}안 들어옴</span>`).join(''))}${row('out','−','쓴 돈',MF.spent,MF.out.map(o=>`<span>${esc(o.name)} ${krw(o.amt)}</span>`).join(''))}${row('left'+(MF.left<0?' minus':''),'=','남은 돈',ml,'')}</div>
-    <p class="mf-b">${budget>0?`생활비 예산 ${krw(budget)}의 <b>${Math.round(spent/budget*100)}%</b> 썼어요`:'고정비를 빼면 생활비 예산이 없어요'}${offset===0&&budget>0?` · ${daysLeft}일 남음 · 하루 ${krw(Math.max(0,(budget-spent)/Math.max(1,daysLeft)))}`:''}</p>`};
+    return `<div class="mf">${row('in','+','받은 돈',MF.got,G.join('')+lt.map(x=>`<span class="neg${/엄마|어머니/.test(x.name)?' mom':''}">${esc(x.name)} ${krw(x.amt)} ${offset===0?'아직 ':''}안 들어옴</span>`).join(''))}${row('out','−','쓴 돈',MF.spent,MF.out.map(o=>`<span>${esc(o.name)} ${krw(o.amt)}</span>`).join(''))}${row('left'+(MF.left<0?' minus':''),'=','남은 돈',ml,'')}</div>
+    <div class="mf-x"><p class="mf-b">${budget>0?`생활비 예산 ${krw(budget)}의 <b>${Math.round(spent/budget*100)}%</b> 썼어요`:'고정비를 빼면 생활비 예산이 없어요'}${offset===0&&budget>0?` · ${daysLeft}일 남음 · 하루 ${krw(Math.max(0,(budget-spent)/Math.max(1,daysLeft)))}`:''}</p>${MS?momD():''}</div>`};
   const flowD=()=>`<details class="fb lt" id="flowd"><summary>받은 돈 − 쓴 돈 계산 보기</summary>
       <p class="lt-eq">받은 돈 <b>${won(MF.got)}</b> − 쓴 돈 <b>${won(MF.spent)}</b> = 남은 돈 <b class="${MF.left<0?'neg':''}">${won(MF.left)}</b></p>
       <p class="uf-h">받은 돈</p><ul>${MF.inn.map(x=>`<li><span>${esc(x.name)}<small class="${x.st==='late'?'neg':''}">${stT(x)}</small></span><b>${won(x.amt)}</b></li>`).join('')}</ul>
       <p class="uf-h">쓴 돈</p><ul>${MF.out.map(o=>`<li><span>${esc(o.name)}</span><b>${won(o.amt)}</b></li>${(o.sub||[]).map(x=>`<li class="sub"><span>${esc(x.name)}<small class="${x.st==='none'?'neg':''}">${x.st==='ok'?(x.n?`${x.n}번 보냄`:`${dl(x.on)} 나감`):x.st==='wait'?`${md(x.due)} 예정`:x.st==='none'?`${md(x.due)} 예정이었는데 나간 기록 없음`:'정해 둔 금액'}</small></span><b>${won(x.amt)}</b></li>`).join('')}`).join('')}</ul>
       <p class="note">고정비와 주식은 통장에서 실제 나간 기록으로 계산해요.${offset===0?' 이번 달에 아직 안 나간 것은 예정 금액으로 넣었어요.':''} '정해 둔 금액'은 입출금 기록으로 확인하지 못한 것이에요. 생활비는 카드·계좌 지출 기록이라 카드값은 따로 더하지 않아요.</p></details>`;
-  const udOld=$('usedd'),fdOpen=$('flowd')?.open,udOpen=udOld?.open,udY=window.scrollY;const ldOpen=$('leftd')?.open;
-  $('bsum').innerHTML=(MF?mfTop():'')+F.map(f=>`<div class="fig ${f[0]}"><span>${f[1]}</span><b>${esc(f[2]).replace(/(\d)(억|만|원|일|건)/g,'$1<em class="u">$2</em>')}</b><small>${f[3]}</small></div>`).join('')+(MF?flowD():'')+uList
+  // 엄마 분담금 남은 잔액: 어느 달을 보고 있어도 오늘 기준. 줄을 누르거나 받은 돈의 '엄마 분담금'을 누르면 달마다 표가 펼쳐짐
+  const MS=momShare(),ymT=y=>`${y.slice(2,4)}년 ${+y.slice(5)}월`,momD=()=>`<details class="fb lt" id="momd"><summary><span>엄마 분담금 ${MS.left<0?'더 받은 돈':'남은 잔액'}</span><b>${krw(Math.abs(MS.left))}</b></summary>
+      <p class="lt-eq">받기로 한 돈 <b>${krw(MS.due)}</b>${MS.lent?` + 빌려준 돈 <b>${krw(MS.lent)}</b>`:''} − 받은 돈 <b>${krw(MS.got)}</b> = <b>${sg(MS.left)}</b></p>
+      <table class="lt-t"><thead><tr><th>달</th><th>받기로 한 돈</th><th>받은 돈</th><th>남은 잔액</th></tr></thead><tbody>
+      ${MS.rows.slice().reverse().map(r=>`<tr><td>${r.from?`${ymT(r.from)}~${r.from.slice(0,4)===r.ym.slice(0,4)?+r.ym.slice(5)+'월':ymT(r.ym)}`:ymT(r.ym)}</td><td>${krw(r.due)}${r.lent?`<small>+ 빌려준 ${krw(r.lent)}</small>`:''}</td><td>${r.got?krw(r.got):'–'}${r.list.length?`<small>${dl(r.list.map(x=>x.date))}</small>`:''}</td><td>${sg(r.left)}</td></tr>`).join('')}</tbody></table>
+      <p class="note">이번 달 몫까지 넣은 금액이에요.${MS.ex?` 받은 돈은 ${md(MS.ex)}까지의 통장 기록이에요.`:''}${MS.rows[0]?.from?` ${ymT(MS.rows[0].from)}~${ymT(MS.rows[0].ym)}에 받은 돈은 통장 기록이 없어 거꾸로 계산한 합계예요.`:''} 약속 금액은 시트 '엄마 분담금' 탭에서 바꿔요.</p></details>`;
+  const mdOpen=$('momd')?.open,udOld=$('usedd'),fdOpen=$('flowd')?.open,udOpen=udOld?.open,udY=window.scrollY;const ldOpen=$('leftd')?.open;
+  $('bsum').innerHTML=(MF?mfTop():'')+F.map(f=>`<div class="fig ${f[0]}"><span>${f[1]}</span><b>${esc(f[2]).replace(/(\d)(억|만|원|일|건)/g,'$1<em class="u">$2</em>')}</b><small>${f[3]}</small></div>`).join('')+(MF?flowD():MS?momD():'')+uList
     +leftD;
-  if(MF){const fd=$('flowd');if(fdOpen)fd.open=true;$('bsum').querySelectorAll('.mf-r').forEach(b=>b.onclick=()=>{fd.open=true;fd.scrollIntoView({behavior:'smooth',block:'start'})})}
+  if(MF){const fd=$('flowd');if(fdOpen)fd.open=true;$('bsum').querySelectorAll('.mf-r').forEach(b=>b.onclick=e=>{const d=e.target.closest('.mom')&&$('momd')||fd;d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})})}
+  if(mdOpen&&$('momd'))$('momd').open=true;
   {const ud=$('usedd');if(ud){if(udOpen){ud.open=true;window.scrollTo(0,udY)}ud.querySelectorAll('li[data-u]').forEach(li=>li.onclick=()=>openRecat(used[+li.dataset.u]));ud.querySelectorAll('li[data-o]').forEach(li=>li.onclick=()=>openRecat(outRows[+li.dataset.o]));
     const kf=$('bsum').querySelector('.fig.key');if(kf){kf.classList.add('tap');kf.onclick=()=>{ud.open=true;ud.scrollIntoView({behavior:'smooth',block:'start'})}}}
     {const ld=$('leftd'),lf=MF?null:$('bsum').querySelectorAll('.fig')[1];if(ld&&ldOpen)ld.open=true;if(ld&&lf){lf.classList.add('tap');lf.onclick=()=>{ld.open=true;ld.scrollIntoView({behavior:'smooth',block:'start'})}}}}
@@ -1177,7 +1200,7 @@ function render(){
     $('bmonthly').innerHTML=`<div class="leg">${ys.map((y,k)=>`<span><i style="background:var(${cs[k%3]})"></i>${esc(y)}</span>`).join('')}</div><div class="chart" id="mc"></div>${auto?`<p class="note">흐린 막대는 시트에 숫자가 없어 앱이 지출 탭으로 계산한 달이에요(카드값 보정 전): ${M.rows.map((r,i)=>ser.some(s=>s.a[i])?esc(String(r[0])):'').filter(Boolean).join(', ')}. 시트에 숫자를 넣으면 그 숫자로 바뀌어요.</p>`:''}`;
     bars($('mc'),M.rows.map(r=>String(r[0])),ser)}
   else $('bmonthly').innerHTML='';
-  const known=['지난 입출금','할부','내역 메모','자동 분류','빼는 결제','사용처 추천','_메모','대출 우대조건','분류 변경','카드 실적','알림 지출','보유 기록','주식모으기','_월별 계획','예산','지출','고정지출','목표','순자산','월별 생활비','보유','마통','금리특약','계좌','적립 계산','연말정산','입출금','휴일','지난 지출'];
+  const known=['엄마 분담금','지난 입출금','할부','내역 메모','자동 분류','빼는 결제','사용처 추천','_메모','대출 우대조건','분류 변경','카드 실적','알림 지출','보유 기록','주식모으기','_월별 계획','예산','지출','고정지출','목표','순자산','월별 생활비','보유','마통','금리특약','계좌','적립 계산','연말정산','입출금','휴일','지난 지출'];
   $('bextra').innerHTML=(data.sheets||[]).filter(s=>!known.includes(s.name)).map(s=>{const v=(s.values||[]).filter(r=>r.some(c=>c!==''));if(!v.length)return '';
     return `<h2>${esc(s.name)}</h2><div class="scroll"><table><thead><tr>${v[0].map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${v.slice(1).map(r=>`<tr>${v[0].map((_,i)=>`<td>${i&&!isNaN(num(r[i]))?num(r[i]).toLocaleString('ko-KR'):esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}).join('');
   window.renderHome&&renderHome();window.renderHold&&renderHold();try{window.renderSell&&renderSell()}catch(e){}
