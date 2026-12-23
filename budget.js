@@ -982,6 +982,8 @@ function freeBudget(P,sp,all,off=0){const pr=planRows();if(!pr)return null;const
 // 받은 돈: '입출금' 탭에 실제 기록이 있으면 그 금액, 아직 날짜 전이면 계획 금액(예정), 날짜가 지났는데 기록이 없으면 합계에서 빼고 '안 들어옴'으로 표시, 기록이 없는 옛날 달은 계획 금액
 function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ymOf(P.e),now=new Date(),t0=new Date(now.getFullYear(),now.getMonth(),now.getDate()),L=bankLog(),H=holSet(),share=n=>/분담|엄마|어머니|아내|와이프|배우자/.test(n),r0=n=>String(n).replace(/\(.*?\)/g,'').trim();
   const plan=pr.filter(x=>x.kind==='수입'&&x.amt&&!isNaN(x.amt)&&(!x.start||ym>=x.start)&&(!x.end||ym<=x.end)),fx=fixed().filter(f=>f.kind==='수입'&&f.chk),used=new Set(),inn=[];
+  // 분담금은 사람별로 나눠 보여 줌(사용자 12/23): '아내 생활비 분담' → '아내 분담금'
+  const who=n=>{const m=/분담/.test(n)&&String(n).match(/엄마|어머니|아내|와이프|배우자/);return m?`${m[0]} 분담금`:r0(n)};
   const inP=L?L.rows.map((x,i)=>({x,i})).filter(({x})=>x.amt>0&&x.date>=P.s&&x.date<=P.e):[];
   const add=(name,g,rows,f)=>{const want=rows.reduce((a,x)=>a+x.amt,0)*1e4;let hit=[];
     // 결제 일정 확인용 키워드의 '-대출'은 정해진 분담금 줄만 찾으려는 것이라 여기선 풀어서, 대출 몫으로 따로 보내 준 돈도 받은 돈에 넣음
@@ -995,7 +997,7 @@ function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ym
     const lim=bizDay(due,H);inn.push({name,g,amt:want,due,st:lim>=t0||L.ex<=lim?'wait':'late'})};
   const pay=plan.filter(x=>!share(x.name)),shr=plan.filter(x=>share(x.name)),fp=fx.find(f=>!share(f.name));
   add('월급','pay',pay,fp);
-  for(const x of shr)add(r0(x.name),'share',[x],fx.find(f=>r0(f.name)===r0(x.name)));
+  for(const x of shr)add(who(x.name),'share',[x],fx.find(f=>r0(f.name)===r0(x.name)));
   const bon=inP.filter(({x,i})=>!used.has(i)&&x.typ==='수입'&&/상여/.test(x.txt));if(bon.length)inn.push({name:'상여',g:'bonus',amt:bon.reduce((a,h)=>a+h.x.amt,0),st:'ok',on:bon.map(h=>h.x.date).sort((a,b)=>a-b)});
   const sum=k=>-FB.lines.filter(l=>l[2]===k).reduce((a,l)=>a+l[1],0),out=[{name:'생활비',amt:FB.spent},{name:'고정비',amt:sum('fix'),sub:FB.lines.filter(l=>l[2]==='fix')},{name:'할부·정기결제',amt:sum('rec')},{name:'주식 모으기',amt:sum('inv')},{name:'세금',amt:FB.sepSp},...FB.pots.map(p=>({name:p.cat,amt:p.spent}))].filter((o,i)=>!i||o.amt);
   const got=inn.filter(x=>x.st!=='late').reduce((a,x)=>a+x.amt,0),spent=out.reduce((a,x)=>a+x.amt,0);
@@ -1100,7 +1102,7 @@ function render(){
   // 맨 위: 받은 돈 − 쓴 돈 = 남은 돈. 줄을 누르면 항목별 계산이 펼쳐짐
   const unit=t=>esc(t).replace(/(\d)(억|만|원|일|건)/g,'$1<em class="u">$2</em>'),dl=a=>[...new Set(a.map(md))].join('·'),stT=x=>x.st==='ok'?`${dl(x.on)} 들어옴`:x.st==='wait'?`${md(x.due)} 예정`:x.st==='late'?`${md(x.due)} 예정이었는데 아직 안 들어옴 · 합계에서 뺌`:'계획 금액(입금 기록으로 확인 못 함)';
   // 만 단위로 보이는 숫자끼리 빼도 맞게(658만 − 653만 = 5만) 큰 글씨는 반올림한 값끼리 뺌. 원 단위 정확한 값은 펼친 계산에
-  const mfTop=()=>{const r4=v=>Math.round(v/1e4)*1e4,ml=Math.abs(MF.left)>=1e4?r4(MF.got)-r4(MF.spent):MF.left,G=[['pay','월급'],['share','분담금'],['bonus','상여']].map(([g,n])=>{const a=MF.inn.filter(x=>x.g===g&&x.st!=='late'),w=a.find(x=>x.st==='wait');return a.length?`<span>${n} ${krw(a.reduce((t,x)=>t+x.amt,0))}${w?`(${md(w.due)} 예정)`:a.some(x=>x.st==='plan')?'(계획)':''}</span>`:''}).filter(Boolean),lt=MF.inn.filter(x=>x.st==='late');
+  const mfTop=()=>{const r4=v=>Math.round(v/1e4)*1e4,ml=Math.abs(MF.left)>=1e4?r4(MF.got)-r4(MF.spent):MF.left,G=[['pay','월급'],...[...new Set(MF.inn.filter(x=>x.g==='share').map(x=>x.name))].map(n=>['share',n]),['bonus','상여']].map(([g,n])=>{const a=MF.inn.filter(x=>x.g===g&&(g!=='share'||x.name===n)&&x.st!=='late'),w=a.find(x=>x.st==='wait');return a.length?`<span>${esc(n)} ${krw(a.reduce((t,x)=>t+x.amt,0))}${w?`(${md(w.due)} 예정)`:a.some(x=>x.st==='plan')?'(계획)':''}</span>`:''}).filter(Boolean),lt=MF.inn.filter(x=>x.st==='late');
     const row=(c,op,n,v,sub)=>`<button type="button" class="mf-r ${c}"><span class="n"><i aria-hidden="true">${op}</i>${n}</span><b>${unit(krw(v))}</b>${sub?`<small>${sub}</small>`:''}</button>`;
     return `<div class="mf">${row('in','+','받은 돈',MF.got,G.join('')+lt.map(x=>`<span class="neg">${esc(x.name)} ${krw(x.amt)} 아직 안 들어옴</span>`).join(''))}${row('out','−','쓴 돈',MF.spent,MF.out.map(o=>`<span>${esc(o.name)} ${krw(o.amt)}</span>`).join(''))}${row('left'+(MF.left<0?' minus':''),'=','남은 돈',ml,'')}</div>
     <p class="mf-b">${budget>0?`생활비 예산 ${krw(budget)}의 <b>${Math.round(spent/budget*100)}%</b> 썼어요`:'고정비를 빼면 생활비 예산이 없어요'}${offset===0&&budget>0?` · ${daysLeft}일 남음 · 하루 ${krw(Math.max(0,(budget-spent)/Math.max(1,daysLeft)))}`:''}</p>`};
