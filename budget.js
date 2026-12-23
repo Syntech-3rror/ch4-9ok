@@ -382,8 +382,8 @@ window.overdraft=()=>data&&overdraft();
 // ── 적립 계산(시트 '적립 계산' 탭) + 자주 보는 것 ──
 const ymOf=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
 const ymAdd=(ym,k)=>{const [y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+k,1);return ymOf(d)};
-function planRows(){const t=sheet('적립 계산');if(!t)return null;const k=col(t,/구분/),n=col(t,/항목/),a=col(t,/금액/),s=col(t,/시작/),e=col(t,/끝/),r=col(t,/반복/);
-  let L=t.rows.filter(x=>x[k]&&x[n]).map(x=>({kind:String(x[k]).trim(),name:String(x[n]),amt:num(x[a]),start:String(x[s]||'').slice(0,7),end:String(x[e]||'').slice(0,7),rep:String(x[r]||'')}));
+function planRows(){const t=sheet('적립 계산');if(!t)return null;const k=col(t,/구분/),n=col(t,/항목/),a=col(t,/금액/),s=col(t,/시작/),e=col(t,/끝/),r=col(t,/반복/),c=col(t,/확인 키워드/);
+  let L=t.rows.filter(x=>x[k]&&x[n]).map(x=>({kind:String(x[k]).trim(),name:String(x[n]),amt:num(x[a]),start:String(x[s]||'').slice(0,7),end:String(x[e]||'').slice(0,7),rep:String(x[r]||''),chk:c>=0?String(x[c]??'').trim():''}));
   const K=stack();if(K)L=L.filter(x=>x.kind!=='투자').concat([{kind:'투자',name:'주식모으기(시트)',amt:K.month/1e4,start:'',end:'',rep:'매달'}]);return L}
 function planAt(R,ym){let inc=0,exp=0,slack=0,lump=0,auto=0;const lumps=[];
   for(const x of R){if(isNaN(x.amt))continue;if(x.start&&ym<x.start)continue;if(x.end&&ym>x.end)continue;
@@ -986,6 +986,8 @@ function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ym
   const add=(name,g,rows,f)=>{const want=rows.reduce((a,x)=>a+x.amt,0)*1e4;let hit=[];
     // 결제 일정 확인용 키워드의 '-대출'은 정해진 분담금 줄만 찾으려는 것이라 여기선 풀어서, 대출 몫으로 따로 보내 준 돈도 받은 돈에 넣음
     if(f&&L){const R=parseRule(f.chk,true).alts.map(o=>({...o,no:o.no.filter(n=>n!=='대출')}));hit=inP.filter(({x,i})=>!used.has(i)&&R.some(o=>ruleHitX(o,x)))}
+    // 고정지출 탭에 없는 수입 줄은 '적립 계산' 탭 '확인 키워드'로 찾음. 본인 이름으로 들어오는 돈일 수 있어, 같은 날 같은 금액이 다른 통장에서 나간 줄(본인 계좌 사이 이체)은 빼고 한 건만 씀
+    else if(L&&rows[0]?.chk){const R=parseRule(rows[0].chk,true).alts,own=x=>L.rows.some(y=>y.amt===-x.amt&&+y.date===+x.date);hit=inP.filter(({x,i})=>!used.has(i)&&R.some(o=>ruleHitX(o,x))&&!own(x)).slice(0,1)}
     if(hit.length){hit.forEach(h=>used.add(h.i));inn.push({name,g,amt:hit.reduce((a,h)=>a+h.x.amt,0),st:'ok',on:hit.map(h=>h.x.date).sort((a,b)=>a-b)});return}
     if(!(want>0))return;
     if(!f||!L||P.s<L.first){inn.push({name,g,amt:want,st:'plan'});return}
