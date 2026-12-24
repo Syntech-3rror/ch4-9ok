@@ -233,7 +233,7 @@ function status(){
   const cv={Q:'--q',L2:'--l2',L3:'--l3'};
   const up=D.meta.updated?new Date(D.meta.updated).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
   $('nowd').textContent=`${d} 종가 기준 · 매일 아침 7시 자동 갱신${up?` (마지막 ${up})`:''}`;
-  const b=document.createElement('b');b.textContent=S.name;b.style.background=css(cv[k]);
+  const b=document.createElement('b');b.textContent=S.name;b.style.setProperty('--c',`var(${cv[k]})`);
   $('pick').innerHTML='<span>지금 기준 살 종목</span>';$('pick').appendChild(b);
   const sm=document.createElement('small');sm.textContent=`매 거래일 적립 · 전날 종가로 매일 다시 판단`;$('pick').appendChild(sm);
   // 신호가 바뀌는 가격
@@ -384,7 +384,7 @@ function strategies(){
 let SEL=localStorage.getItem('strat.sel')||'ma';
 function renderTable(){
   const L=strategies();if(!L.find(s=>s.id===SEL))SEL='ma';const P=buyPlan(),amt=id=>{const m=P.L.filter(x=>x.id===id||(id==='SPY'||id==='QQQ')&&x.id==='dip');return m.length?`<b>${m.map(x=>x.sym+' '+manTxt(x.man)).join('<br>')}</b>`:'<small>없음</small>'};
-  $('stbl').innerHTML=L.map(s=>`<tr data-id="${s.id}" class="${s.id===SEL?'sel':''}"><td>${s.name}</td><td><span class="tag" style="background:var(${s.cls})">${s.pos}</span></td><td>${amt(s.id)}</td><td><small>${s.why}</small></td></tr>`).join('');
+  $('stbl').innerHTML=L.map(s=>`<tr data-id="${s.id}" class="${s.id===SEL?'sel':''}"><td>${s.name}</td><td><span class="tag" style="--c:var(${s.cls})">${s.pos}</span></td><td>${amt(s.id)}</td><td><small>${s.why}</small></td></tr>`).join('');
   $('stbl').querySelectorAll('tr').forEach(tr=>tr.onclick=()=>{SEL=tr.dataset.id;localStorage.setItem('strat.sel',SEL);renderTable();setSub('strat',true)});
   $('ssel').innerHTML=L.map(s=>`<button class="chip" role="tab" data-id="${s.id}" aria-selected="${s.id===SEL}">${s.name}</button>`).join('');
   $('ssel').querySelectorAll('button').forEach(b=>b.onclick=()=>{SEL=b.dataset.id;localStorage.setItem('strat.sel',SEL);renderTable();showSel(false)});
@@ -588,7 +588,7 @@ function pxHero(o){const krw=pxCur()==='krw',r=krw?pxRate(o.btc):0,f=v=>pxFmt(v,
   return `<div class="pxh"><div class="pxtop"><small>${o.nm} ${o.L?'현재가 · '+o.L.when:o.cd}</small><button class="curtg" aria-label="${krw?'원화로 보는 중, 누르면 달러로':'달러로 보는 중, 누르면 원화로'}"><span class="${krw?'':'on'}">$</span><span class="${krw?'on':''}">₩</span></button></div>
    <b class="pxbig${o.L?'':' none'}">${f(P)}</b>
    ${krw&&!(r>0)?'<small>환율이 아직 없어서 달러로 보여요.</small>':''}
-   <div class="pxrow"><span class="tag" style="background:var(${o.tag[1]})">${o.tag[0]}</span><small>${o.L?`<em class="${P>=o.close?'up':'dn'}">${pxPc(P,o.close)}</em> ${o.cd} ${f(o.close)} 대비 · `:''}${o.zl}</small></div>
+   <div class="pxrow"><span class="tag" style="--c:var(${o.tag[1]})">${o.tag[0]}</span><small>${o.L?`<em class="${P>=o.close?'up':'dn'}">${pxPc(P,o.close)}</em> ${o.cd} ${f(o.close)} 대비 · `:''}${o.zl}</small></div>
    ${o.L?'':`<small>${o.wait}</small>`}
    <div class="pxs"><i class="pxbar"></i>${ticks}${o.L?`<i class="pxc" style="left:${x(o.close)}"></i>`:''}<i class="pxd" style="left:${x(P)}"></i></div>
    <small>● ${o.L?'현재가 &nbsp;○ 종가':'종가'}${near?` · ${near[1]} ${f(near[0])}까지 ${pxPc(near[0],P)}`:''}${krw&&r>0?` · 환율 ${Math.round(r).toLocaleString('ko-KR')}원${o.btc?'(업비트)':''}`:''}</small>
@@ -608,7 +608,7 @@ function drawZS(){
   const usd=v=>pxFmt(v,pxCur()==='krw'?pxRate(k==='BTC'):0),pc=(a,b)=>{const v=(a/b-1)*100;return isFinite(v)?mi((v>0?'+':'')+v.toFixed(1)+'%'):''};
   const q=QZZ[Z.zone]||QZZ.mid,Lv=zsLive(k),ql=Lv?QZZ[Lv.zone]||QZZ.mid:null,nm=k==='BTC'?'비트코인':k;
   const chip=(s,h)=>`<button class="chip" role="tab" data-k="${s}" aria-selected="${s===k}">${s==='BTC'?'BTC':s}${h?'':''}</button>`;
-  const cr=pxCur()==='krw'?pxRate(k==='BTC'):0,uc=v=>pxFmt(v,cr),ref=Lv?Lv.price:Z.price,row=(lb,t,cv,p0)=>{const p1=Lv?Lv.at(t):NaN;return `<tr><td><span class="tag" style="background:var(${cv})">${lb}</span> Z ${zt(t)}</td><td><b>${uc(p0)}</b><br><small>${pc(p0,Z.price)}</small></td><td>${Lv?`<b>${uc(p1)}</b><br><small>${pc(p1,Lv.price)}</small>`:'<small>-</small>'}</td></tr>`};
+  const cr=pxCur()==='krw'?pxRate(k==='BTC'):0,uc=v=>pxFmt(v,cr),ref=Lv?Lv.price:Z.price,row=(lb,t,cv,p0)=>{const p1=Lv?Lv.at(t):NaN;return `<tr><td><span class="tag" style="--c:var(${cv})">${lb}</span> Z ${zt(t)}</td><td><b>${uc(p0)}</b><br><small>${pc(p0,Z.price)}</small></td><td>${Lv?`<b>${uc(p1)}</b><br><small>${pc(p1,Lv.price)}</small>`:'<small>-</small>'}</td></tr>`};
   const short=Z.win<Z.win_full,ago=Lv&&Lv.time?new Date(Lv.time).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
   box.innerHTML=`<h2 class="sph">보유 종목 200일선 Z-Score</h2>
    <div class="chips" id="zssel" role="tablist" aria-label="종목 고르기">${hs.map(s=>chip(s,1)).join('')}</div>

@@ -17,10 +17,10 @@ window.renderHome=()=>{
   const K=window.fmtKRW,M=window.fmtMan;
   // 적립 종목
   const S=window.signalInfo&&signalInfo();
-  if(S){const c={QQQ:'--q',QLD:'--l2',TQQQ:'--l3'}[S.name];$('h-sig').querySelector('.num').innerHTML=`<span class="tag" style="background:var(${c})">${S.name}</span>`;
+  if(S){const c={QQQ:'--q',QLD:'--l2',TQQQ:'--l3'}[S.name];$('h-sig').querySelector('.num').innerHTML=`<span class="tag" style="--c:var(${c})">${S.name}</span>`;
     const BP=window.buyPlan&&buyPlan();$('h-sig').querySelector('small').textContent=BP?([BP.repay?`마통 월 ${Math.round(BP.repay)}만원`:'',...BP.L.map(x=>x.id==='ma'?`모으기 외 매일 ${(Math.round(x.man*12/252*100)*100).toLocaleString('ko-KR')}원(월 ${Math.round(x.man)}만)`:`${x.sym} 추가 ${Math.round(x.man)}만원`)].filter(Boolean).join(' + ')||'이번 달 적립 0원'):`QQQ $${S.px.toFixed(2)} · 200일선 ${pc(S.px/S.m2-1)}`;}
   const Q=window.qldWeekly&&qldWeekly();
-  if(Q){const z={above:['대기','--mut'],between:['매수 구간','--l2'],below:['강한 매수','--l3']}[Q.zone];$('h-qw').querySelector('.num').innerHTML=`<span class="tag" style="background:var(${z[1]})">${z[0]}</span>`;
+  if(Q){const z={above:['대기','--mut'],between:['매수 구간','--l2'],below:['강한 매수','--l3']}[Q.zone];$('h-qw').querySelector('.num').innerHTML=`<span class="tag" style="--c:var(${z[1]})">${z[0]}</span>`;
     $('h-qw').querySelector('small').textContent=`QLD $${Q.close.toFixed(2)} · 120주선 ${pc(Q.close/Q.ma120-1)} · 200주선 ${pc(Q.close/Q.ma200-1)}`}
 
   const T=window.todayPlan&&todayPlan();
@@ -44,7 +44,7 @@ window.renderHome=()=>{
      ${DA2&&DA2.out.length?`<small class="dadv">${esc(DA2.out[DA2.out.length>1&&DA2.out[0].k==='swap'?0:0].t)}</small>`:''}`}
   const B=window.budgetSummary&&budgetSummary();
   const CK=window.numChecks&&numChecks(),cw=CK?CK.filter(x=>x.lvl==='warn'):[];$('h-chk').hidden=!cw.length;
-  if(cw.length)$('h-chk').innerHTML=`<span class="lbl">숫자 점검 · 확인할 것 ${cw.length}개</span><small>${esc(cw[0].t)}${cw.length>1?` 외 ${cw.length-1}개`:''} ›</small>`;
+  if(cw.length)$('h-chk').innerHTML=`<span class="lbl">숫자 점검 · 확인할 것 ${cw.length}개</span><small>${esc(cw[0].t)}${cw.length>1?` 외 ${cw.length-1}개`:''}</small>`;
   // 연결 전: 빈 칸 대신 '연결 필요' 배지, 누르면 설정으로
   const nc=document.body.classList.contains('noconn');
   for(const id of ['h-spend','h-nw','h-hold']){const c=$(id);if(!c.dataset.href){c.dataset.href=c.getAttribute('href');c.dataset.sm=c.querySelector('small').innerHTML}c.setAttribute('href',nc?'#settings':c.dataset.href);
