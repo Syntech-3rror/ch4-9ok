@@ -766,7 +766,7 @@ let placeNote='';
 function placeRows(){const t=sheet('사용처 추천');if(!t)return [];const g=col(t,/묶음/),p=col(t,/사용처/),r=col(t,/추천/),c=col(t,/조건/),a=col(t,/못 채/),ap=col(t,/앱|멤버십/),w=col(t,/이유/),kw=col(t,/기록 키워드|키워드/);placeNote='';
   return t.rows.map(x=>({g:String(x[g]||'').trim(),place:String(x[p]||'').trim(),rec:String(x[r]||''),cond:c>=0?String(x[c]||'').trim():'',alt:a>=0?String(x[a]||''):'',app:ap>=0?String(x[ap]||''):'',why:w>=0?String(x[w]||''):'',kw:kw>=0?String(x[kw]||'').split(',').map(v=>v.trim()).filter(Boolean):[]})).filter(x=>{if(!x.place&&x.why){placeNote=x.why;return false}return x.place&&x.rec})}
 function renderCardTab(){const box=$('ctab');if(!box)return;
-  if(!data){box.innerHTML='<p class="note">설정(⚙)에서 구글시트를 연결하면 보여요.</p>';return}
+  if(!data){CU.off&&CU.off();box.innerHTML='<p class="note">설정(⚙)에서 구글시트를 연결하면 보여요.</p>';return}
   const C=cardRows(),LR=loanRows(),all=spendRows(),now=new Date(),left=mEnd(now,0).getDate()-now.getDate()+1,last=all.reduce((a,x)=>x.ds>a?x.ds:a,'');
   const CA=cardAssign(all,C),S=C.map(c=>({c,s:cardStat(c,all,now,CA)}));
   const bar=(v,t)=>`<div class="cd-bar"><i style="width:${Math.min(100,t?v/t*100:0)}%"></i></div>`;
@@ -838,7 +838,9 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
   // 실적 더 채워야 하는 카드 먼저(채우면 받는 혜택 큰 순), 채운 카드·조건 없는 카드는 아래로
   const rem=({c,s})=>!c.mon||c.none?0:(c.k>1?(s.need||s.nneed):s.need);
   const SS=S.slice().sort((a,b)=>(rem(b)>0)-(rem(a)>0)||b.c.val-a.c.val||a.c.pri-b.c.pri);
-  h+=`<div data-cg="left"><h2>카드별 잔여실적</h2><p class="note cd-top">${mN(now,0)}월 ${left}일 남음${last?` · ${last.slice(5).replace('-','/')}까지 기록`:''} · 채울 카드 먼저, 혜택 큰 순</p>`+SS.map(({c,s})=>{
+  // 카드 펼침(cuMount): 겹친 카드 → 세로 카드 목록. 목록 줄을 누르면 카드별 자세한 내용(body)이 펼쳐짐. 이번 달 쓴 게 없는 해지 카드는 뺌
+  const mRows=all.filter(x=>x.date>=mStart(now,0)&&x.date<=mEnd(now,0)),mTot=mRows.reduce((a,x)=>a+x.amt,0),etc=mRows.filter(x=>!C.some(c=>cardOwns(c,x,CA))).reduce((a,x)=>a+x.amt,0);
+  const CI=SS.filter(({c,s})=>!(c.closing&&!s.thisM)).map(({c,s})=>{
     const cap=!c.mon&&c.cap>0&&!c.none&&!c.closing,capL=cap?Math.max(0,c.cap-s.thisM):0;
     const badge=c.closing?`<span class="cd-b mut">${c.closing}</span>`:c.none?'<span class="cd-b mut">아직 없음</span>':cap?(capL?`<span class="cd-b">한도까지 ${krw(capL)}</span>`:'<span class="cd-b ok">✓ 한도까지 씀</span>'):!c.mon?'<span class="cd-b mut">실적 조건 없음</span>':s.need?`<span class="cd-b">${krw(s.need)} 남음</span>`:(c.k>1&&s.nneed)?`<span class="cd-b">다음 기간 ${krw(s.nneed)} 남음</span>`:'<span class="cd-b ok">✓ 달성</span>';
     let body='';
@@ -853,9 +855,18 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
     else if(cap)body=`<div class="cd-n"><b>${krw(s.thisM)}</b><span> / ${krw(c.cap)} · 이번 달 적립 한도까지</span></div>${bar(s.thisM,c.cap)}
       <p class="cd-s">${capL?`남은 ${left}일 동안 ${krw(capL)} 더 쓰면 한도까지 적립돼요`:'이번 달 한도까지 다 썼어요'}${c.over?(()=>{const o=cardFind(C,c,c.over),o2=o&&o.mon>0?cardFind(C,o,o.over):null;const ro=n=>{const ch=n.charCodeAt(n.length-1)-0xAC00,j=ch>=0&&ch<11172?ch%28:0;return esc(n)+(j&&j!==8?'으로':'로')};return o&&o.none&&o2?` · 넘는 몫은 ${ro(cardShort(o2.name))}(${esc(cardShort(o.name))} 생기면 거기 ${krw(o.mon)} 먼저)`:` · 넘는 몫은 ${ro(cardShort(c.over))}${o2?`(${krw(o.mon)} 채우면 그다음은 ${ro(cardShort(o2.name))})`:''}`})():''}</p>`;
     else body=`<div class="cd-n"><b>${krw(s.thisM)}</b><span> 이번 달 사용</span></div>`;
-    return `<section class="card cd"><div class="cd-h"><b>${esc(c.none||c.closing?cardShort(c.name):c.name)}</b>${badge}</div>${body}${cardLoanHTML(c)}
+    // 목록 오른쪽 게이지: [굵은 글자, 채운 값, 목표, 아래 작은 글자]
+    const nx=c.k>1&&!s.need,gv=nx?s.nxt:s.cur,G=c.none?['아직 없음']:c.closing?[c.closing]:cap?[capL?`한도까지 ${krw(capL)}`:'한도까지 씀',s.thisM,c.cap,`${krw(s.thisM)} / ${krw(c.cap)}`]:!c.mon?['실적 조건 없음']
+      :[s.need?`${krw(s.need)} 남음`:nx&&s.nneed?`${krw(s.nneed)} 남음`:'실적 채움',gv,c.mon,`${c.k>1?(nx?s.nlabel:s.label)+' ':''}${krw(gv)} / ${krw(c.mon)}`];
+    const det=`<div class="cd-h"><b>${esc(c.none||c.closing?cardShort(c.name):c.name)}</b>${badge}</div>${body}${cardLoanHTML(c)}
       ${c.yr?`<div class="cd-y"><span>올해 ${krw(s.yr)} / ${krw(c.yr)}</span><span>${s.yr>=c.yr?'✓ 달성':krw(c.yr-s.yr)+' 남음'}</span></div>${bar(s.yr,c.yr)}`:''}
-      ${c.memo?`<details class="cd-m"><summary>혜택 조건</summary><p>${esc(c.memo)}</p></details>`:''}</section>`}).join('')+'</div>';
+      ${c.memo?`<details class="cd-m"><summary>혜택 조건</summary><p>${esc(c.memo)}</p></details>`:''}`;
+    return {g:/체크/.test(c.name)?'체크카드':'신용카드',key:c.name,n:cardShort(c.name),v:s.thisM,G,det,first:!!act.length&&act[0].c===c,img:cuImg(c.name)}});
+  CI.sort((a,b)=>(a.g==='체크카드')-(b.g==='체크카드'));
+  CI.push({g:'그 밖의 결제',key:'Wallet',n:'Wallet',v:etc,G:['계좌·페이 등'],front:true});
+  const dU=act.reduce((a,x)=>a+x.u.need,0);
+  h+=`<div data-cg="left"><div class="cu-hd"><div><small>${mN(now,0)}월 사용액</small><b>${Math.round(mTot).toLocaleString('ko-KR')}<i>원</i></b></div><button type="button" id="cu-ic"></button></div>
+    <p class="note cu-nt">${act.length?`채울 카드 <b>${act.length}장</b> · 모두 <b>${krw(dU)}</b> 남음<br>`:''}${mN(now,0)}월 ${left}일 남음${last?` · ${last.slice(5).replace('-','/')}까지 기록`:''}</p>${cuHTML(CI)}</div>`;
   // ③ 사용처별 추천(시트 '사용처 추천'). 조건 칸의 카드가 지난달 실적을 채웠으면 추천, 아니면 '못 채웠으면' 칸
   h+='<div data-cg="place">';if(!R.length)h+='<p class="note">시트에 \'사용처 추천\' 탭이 없어요.</p>';
   if(R.length){const grp=[...new Set(R.map(x=>x.g))];
@@ -882,7 +893,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
     const sv=m?`<p class="ln-sv${ok===true?' ok':''}">${ok===true?'':ok===false?'채우면 ':''}월 약 <b>${won(m)}</b> · 연 약 ${won(m*12)} ${ok===true?'아끼는 중':ok===false?'아껴요':'아낄 수 있어요'}${grace?' · 유예가 끝나면 실적을 채워야 해요':''}</p>`:'';
     return `<li><div class="ln-h"><b>${esc(x.nm)}${!isNaN(x.cut)?` <small>−${x.cut}%p</small>`:''}</b>${x.nm==='-'?'':tag}</div>${sv}<p>${esc(x.cond)}</p>${how?`<p class="ln-how">${how}</p>`:''}${x.memo?`<p class="ln-m">${esc(x.memo)}</p>`:''}</li>`}).join('')+`</ul></section>`}).join('')
    +`<p class="note">카드 실적은 뱅샐 지출 기록과 폰 결제 알림으로 계산해요. 무이자할부, 상품권처럼 카드사·은행이 빼는 결제는 여기서 못 빼요. 정확한 값은 은행 앱의 금리특약 조회로 확인해 주세요.</p></div>`;
-  box.innerHTML=h;box.querySelectorAll('[data-mb]').forEach(b=>b.onclick=()=>openBarcode(b.dataset.mb));box.querySelectorAll('.pl-pay').forEach(a=>a.addEventListener('click',()=>spayWatch(a)));cardSub(CSUB)}
+  box.innerHTML=h;cuMount(box);box.querySelectorAll('[data-mb]').forEach(b=>b.onclick=()=>openBarcode(b.dataset.mb));box.querySelectorAll('.pl-pay').forEach(a=>a.addEventListener('click',()=>spayWatch(a)));cardSub(CSUB)}
 // 사용처 추천 카드 이름 누르면 삼성페이(삼성 월렛) 앱 열기. 안드로이드만. 카드 고르기·지문 창은 공개 연결이 없어 앱 열기까지만
 // samsungpay://launch 는 action 없이 부르면 아무 화면도 안 떠요(v127~v142 문제). action=main 이어야 월렛 홈(=결제 화면)이 열림. 앱이 없으면 플레이스토어로
 const SPAY=/Android/i.test(navigator.userAgent)?'intent://launch?action=main#Intent;scheme=samsungpay;package=com.samsung.android.spay;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=com.samsung.android.spay')+';end':'';
@@ -944,6 +955,56 @@ function openBarcode(k){const box=$('rcsheet');if(!box)return;let edit=!mbGet(k)
   if(!(history.state&&history.state.rc))history.pushState({rc:1},'');
   box.onclick=e=>{if(e.target===box)close()};
   if(edit)setTimeout(()=>box.querySelector('#mbin')?.focus(),200)}
+// ── 카드 펼침(잔여 실적): 가로로 겹친 카드 → 맨 뒤 카드부터 왼쪽으로 돌며 세로로 → 목록. 접기는 거꾸로 ──
+// 카드 사진은 icons/cards(번호·이름 없는 앞면만). 시트 카드 이름으로 고르고, 맞는 사진이 없으면 색 카드
+const CU_IMG=[[/BLISS/i,'bliss'],[/쁨/,'ppum'],[/SHOPPING|카드의정석/i,'woori'],[/네이버/,'naver'],[/ZERO/i,'zero'],[/쿠팡/,'coupang']];
+const cuImg=n=>{const m=CU_IMG.find(([r])=>r.test(n));return m?`icons/cards/${m[1]}.jpg`:''};
+const cuFace=x=>x.img?`url(${x.img})`:x.front?'linear-gradient(140deg,#175c9c,#3a3fa0 48%,#1e8088)':'linear-gradient(120deg,#39424d,#66717d)';
+const cuWon=v=>Math.round(v).toLocaleString('ko-KR')+'원';
+function cuHTML(I){let g='';
+  return `<div class="cu-st" id="cu-st"><div class="cu-ls" id="cu-ls">`+I.map(x=>{const [t,v,m,sub]=x.G;
+    return (x.g!==g?`<div class="cu-g">${g=x.g}</div>`:'')+`<${x.det?'button type="button" aria-expanded="false"':'div'} class="cu-r" data-k="${esc(x.key)}"><span class="cu-th"></span><span class="cu-a"><b>${cuWon(x.v)}</b><small>${esc(x.n)}${x.first?'<em>먼저 쓰기</em>':''}</small></span><span class="cu-b"><strong${m?'':' class="no"'}>${esc(t)}</strong>${m?`<span class="cu-bar"><i style="width:${Math.max(0,Math.min(100,v/m*100))}%"></i></span><small>${esc(sub)}</small>`:''}</span></${x.det?'button':'div'}>${x.det?`<div class="cu-d" hidden>${x.det}</div>`:''}`}).join('')
+   +`</div>`+I.map(x=>`<div class="cu-c${x.front?' front':''}" style="--cuf:${cuFace(x)}" aria-hidden="true"><div class="cu-l">${esc(x.n)}${x.front?'':`<span>${x.G[2]?esc(x.G[0]):''}</span>`}</div>${x.front?`<div class="cu-f">카드 아닌 결제<b>${cuWon(x.v)}</b></div>`:''}</div>`).join('')
+   +`</div><button type="button" class="cu-tg" id="cu-tg"></button>`}
+const CU={open:false,raf:0,off:null,exp:new Set()}; // exp: 자세한 내용을 펼친 줄(카드 이름). 자료를 새로 받아 다시 그려도 그대로
+function cuMount(box){CU.off&&CU.off();const st=$('cu-st'),ls=$('cu-ls'),tg=$('cu-tg'),ic=$('cu-ic');if(!st)return;
+  const el=[...st.querySelectorAll('.cu-c')],rows=[...ls.querySelectorAll('.cu-r')],heads=[...ls.querySelectorAll('.cu-g')],N=el.length,K=['x','y','r','s','l','o'],AR=1.586;
+  const parts=rows.map(r=>[r.querySelector('.cu-a'),r.querySelector('.cu-b'),r.nextElementSibling?.classList.contains('cu-d')?r.nextElementSibling:null]),bars=rows.map(r=>r.querySelector('.cu-bar i')),headOf=heads.map(h=>rows.indexOf(h.nextElementSibling));
+  let P=null,W=0,cur=[],hh={p:0,v:0},plan=[],T=0,last=0;const c01=v=>Math.max(0,Math.min(1,v));
+  // 자세: x,y = 카드 왼쪽 아래 모서리, r = 기울기, s = 크기, l = 카드 위 글자, o = 목록 글자
+  function measure(){W=st.clientWidth;if(!W)return false;const was=ls.hidden;ls.hidden=false;const H=W/AR,top=st.getBoundingClientRect().top,step=Math.min(34,238/Math.max(1,N-1));
+    P={pile:el.map((_,i)=>({x:0,y:i*step+H,r:0,s:1,l:1,o:0})),list:rows.map(r=>{const b=r.firstElementChild.getBoundingClientRect();return {x:b.height/AR,y:b.bottom-top,r:-90,s:b.height/W,l:0,o:1}}),hp:(N-1)*step+H,hl:ls.offsetHeight};
+    ls.hidden=was;return true}
+  function draw(){const H=W/AR;cur.forEach((c,i)=>{const e=el[i],o=c01(c.o.p),ang=-c.r.p*Math.PI/180;
+      e.style.transform=`translate(${Math.max(c.x.p,H*c.s.p*Math.sin(ang)-6)}px,${c.y.p-H}px) rotate(${c.r.p}deg) scale(${c.s.p})`;
+      e.style.setProperty('--cul',c01(c.l.p));e.style.setProperty('--cuu',c01((-c.r.p-28)/26)); // 왼쪽으로 돌면 그림이 거꾸로 서서, 도는 중간에 바로 선 그림으로 겹쳐 바꿈
+      for(const p of parts[i])if(p){p.style.opacity=o;p.style.transform=o<1?`translateX(${(1-o)*12}px)`:''}
+      if(bars[i])bars[i].style.transform=`scaleX(${o})`;rows[i].style.setProperty('--cuo',o)});
+    heads.forEach((h,j)=>h.style.opacity=c01(cur[headOf[j]].o.p));st.style.height=hh.p+'px'}
+  function snap(){CU.raf=0;if(!CU.open)CU.exp.clear();
+    parts.forEach(([,,d],i)=>{if(d){const x=CU.exp.has(rows[i].dataset.k);d.hidden=!x;rows[i].setAttribute('aria-expanded',x)}});
+    if(!measure())return;const to=CU.open?P.list:P.pile;cur=to.map(p=>Object.fromEntries(K.map(k=>[k,{p:p[k],v:0}])));hh={p:CU.open?P.hl:P.hp,v:0};ls.hidden=!CU.open;draw()}
+  // 스프링: 도중에 다시 눌러도 그 자리, 그 속도에서 이어짐
+  const spring=(a,to,dt,k,c)=>{a.v+=((to-a.p)*k-a.v*c)*dt;a.p+=a.v*dt;return Math.abs(to-a.p)>.002*(1+Math.abs(to))||Math.abs(a.v)>.02};
+  function tick(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000)),n=Math.max(1,Math.ceil(dt/.004)),h=dt/n;last=now;let on=false;const A=CU.open?P.list:P.pile,B=CU.open?P.pile:P.list;
+    for(let q=n;q--;){T+=h;on=false;
+      cur.forEach((c,i)=>{const w=T<plan[i],to=(w?B:A)[i];if(w)on=true;for(const k of K)if(spring(c[k],to[k],h,...(k==='o'&&!CU.open?[900,60]:k==='l'||k==='o'?[260,32]:k==='r'?[150,21]:[105,19])))on=true});
+      if(spring(hh,CU.open?P.hl:P.hp,h,120,22))on=true}
+    if(on){draw();CU.raf=requestAnimationFrame(tick)}else snap()}
+  function ui(){tg.textContent=CU.open?'접기':'펼치기';tg.classList.toggle('up',CU.open);ic.setAttribute('aria-label',CU.open?'카드 겹쳐 보기':'목록으로 펼치기');for(const b of [tg,ic])b.setAttribute('aria-expanded',CU.open);
+    ic.innerHTML=`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CU.open?'<rect x="4" y="10" width="16" height="10" rx="2"/><path d="M6 6.5h12M8 3h8"/>':'<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>'}</svg>`;
+    st.classList.toggle('fold',!CU.open);ls.inert=!CU.open}
+  function toggle(){if(!P)return;CU.open=!CU.open;ui();if(!CU.open&&scrollY>0)scrollTo({top:0,behavior:'smooth'});
+    if(matchMedia('(prefers-reduced-motion:reduce)').matches)return snap();
+    ls.hidden=false;T=0;plan=el.map((_,i)=>.085*(CU.open?i:N-1-i));if(!CU.raf){last=performance.now();CU.raf=requestAnimationFrame(tick)}}
+  tg.onclick=ic.onclick=toggle;st.onclick=()=>{if(!CU.open)toggle()};
+  rows.forEach((r,i)=>{const d=parts[i][2];if(d)r.onclick=e=>{if(!CU.open)return;e.stopPropagation();const k=r.dataset.k,x=!CU.exp.has(k);CU.exp[x?'add':'delete'](k);d.hidden=!x;r.setAttribute('aria-expanded',x);if(!CU.raf)snap()}});
+  // '혜택 조건' 열림도 다시 그릴 때 기억
+  rows.forEach((r,i)=>{const m=parts[i][2]?.querySelector('.cd-m'),k='memo#'+r.dataset.k;if(m){m.open=CU.exp.has(k);m.ontoggle=()=>CU.exp[m.open?'add':'delete'](k)}});
+  // 숨은 탭이었다가 보이거나 폭이 바뀌거나, 펼친 목록 높이가 바뀌면(혜택 조건 열기 등) 자리를 다시 잼
+  const ro=new ResizeObserver(()=>{const w=st.clientWidth;if(!w)return;if(w!==W){cancelAnimationFrame(CU.raf);snap()}else if(CU.open&&!CU.raf&&P&&Math.abs(ls.offsetHeight-P.hl)>.5)snap()});ro.observe(st);ro.observe(ls);
+  CU.off=()=>{ro.disconnect();cancelAnimationFrame(CU.raf);CU.raf=0};
+  ui();snap()}
 // 카드 탭 하위 탭: 쓰는 순서 · 잔여 실적 · 사용처 · 대출 우대 (이 기기에 마지막 탭 기억)
 const CSUBS=['order','left','place','loan'];let CSUB=localStorage.getItem('card.sub');if(!CSUBS.includes(CSUB))CSUB='order';
 function cardSub(t,top){if(!CSUBS.includes(t))t='order';CSUB=t;localStorage.setItem('card.sub',t);

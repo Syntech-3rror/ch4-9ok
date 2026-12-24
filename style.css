@@ -796,3 +796,29 @@ details>summary::-webkit-details-marker{display:none}
 .list li .n small.st-late{display:block}.list li .n small.st-late::before{content:none}
 .pl-pay-miss{margin:4px 0 0;font-size:13px}
 .pl-mbs{display:flex;flex-wrap:wrap;gap:0 8px}
+
+/* ── 카드 펼침(카드 탭 > 잔여 실적): 겹친 카드 ↔ 세로 카드 목록. 움직임은 budget.js cuMount ── */
+.cu-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:6px}
+.cu-hd small{display:block;color:var(--mut);font-size:14px}.cu-hd b{display:block;font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-.02em}.cu-hd i{font-style:normal;font-size:20px;font-weight:600;margin-left:2px}
+.cu-hd button{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0}.cu-hd svg{width:22px;height:22px}
+.cu-hd button,.cu-tg{font:inherit;color:var(--q);background:var(--b2);border:1px solid var(--b2l);box-shadow:var(--sh);cursor:pointer}.cu-hd button:active,.cu-tg:active{filter:brightness(.92)}
+.cu-nt{margin:4px 0 16px}.cu-nt b{color:var(--ink)}
+.cu-st{position:relative;isolation:isolate}.cu-st.fold{cursor:pointer}
+.cu-c{position:absolute;left:0;top:0;width:100%;aspect-ratio:1.586;border-radius:18px;transform-origin:0 100%;overflow:hidden;color:#fff;will-change:transform;background:var(--cuf) center/cover;box-shadow:0 0 0 1px rgba(128,140,150,.28),0 2px 9px rgba(0,10,30,.2);pointer-events:none;z-index:1}
+.cu-c::before{content:"";position:absolute;inset:0 0 auto;height:32%;background:linear-gradient(rgba(12,16,20,.66) 40%,transparent);opacity:var(--cul)}.cu-c.front::before{content:none}
+.cu-c::after{content:"";position:absolute;inset:0;background:var(--cuf) center/cover;transform:rotate(180deg);opacity:var(--cuu)}
+.cu-l{position:absolute;left:18px;right:18px;top:9px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:700;white-space:nowrap;opacity:var(--cul)}.cu-l span{font-size:14px;font-weight:600}
+.cu-f{position:absolute;left:18px;bottom:14px;font-size:13px;opacity:var(--cul)}.cu-f b{display:block;font-size:24px;line-height:1.2}
+.cu-ls{position:absolute;left:0;right:0;top:0}.cu-ls[hidden]{display:none}
+.cu-g{padding:14px 0 2px;font-size:14px;font-weight:600;color:var(--mut)}.cu-g:first-child{padding-top:0}
+.cu-r{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(112px,auto) 10px;gap:10px;align-items:center;width:100%;padding:8px 0;margin:0;border:0;border-bottom:1px solid color-mix(in srgb,var(--line) calc(var(--cuo,1)*100%),transparent);border-radius:0;background:none;color:inherit;font:inherit;text-align:left}
+button.cu-r{cursor:pointer}button.cu-r:active{background:var(--press)}
+button.cu-r::after{content:"›";color:var(--q);font-size:20px;font-weight:700;line-height:1;opacity:var(--cuo,1);transition:transform .15s}button.cu-r[aria-expanded=true]::after{transform:rotate(90deg)}
+.cu-th{display:block;height:54px}.cu-a,.cu-b{display:block}.cu-b{text-align:right}
+.cu-a b{display:block;font-size:18px;line-height:1.25;font-weight:800;white-space:nowrap}.cu-r small{display:block;font-size:13px;color:var(--mut)}
+.cu-a em{display:inline-block;font-style:normal;font-weight:600;color:var(--ink);margin-left:6px;white-space:nowrap}.cu-a em::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--q);margin-right:4px;vertical-align:2px}
+.cu-b strong{display:block;font-size:14px;line-height:1.3;white-space:nowrap}.cu-b strong.no{font-weight:500;color:var(--mut)}.cu-b small{white-space:nowrap}
+.cu-bar{display:block;height:6px;background:var(--fill);overflow:hidden;margin:4px 0 2px}.cu-bar i{display:block;height:100%;background:var(--q);transform-origin:0 0}
+.cu-d{padding:12px 0 16px;border-bottom:1px solid var(--line)}.cu-d[hidden]{display:none}
+.cu-tg{display:block;margin:16px auto 8px;min-height:44px;padding:0 22px;border-radius:14px;font-weight:700}
+.cu-tg::after{content:"";display:inline-block;width:7px;height:7px;margin-left:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);vertical-align:3px}.cu-tg.up::after{transform:rotate(225deg);vertical-align:-1px}
