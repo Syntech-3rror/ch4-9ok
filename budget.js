@@ -1337,15 +1337,25 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)return;conn
 addEventListener('market',()=>{window.renderHold&&renderHold();try{window.renderMySim&&renderMySim()}catch(e){console.error(e)};window.renderHome&&renderHome()});
 }
 
-// 설정 > 앱 버전: 이 폰 버전(서비스 워커)과 서버의 최신 버전(sw.js) 비교, '새 버전 받기'로 바로 갱신
+// 설정 > 앱 버전: 이 폰 버전(서비스 워커)과 서버의 최신 버전(sw.js) 비교. 버튼은 같으면 '최신 버전 확인'(다시 비교만), 서버가 더 높으면 '새 버전 업데이트'(받아서 새로 고침)
 const vNum=v=>{const m=String(v||'').match(/v(\d+)/);return m?+m[1]:0};
-function verCheck(){const cur=document.getElementById('ver-cur'),nw=document.getElementById('ver-new'),msg=document.getElementById('ver-msg');if(!cur)return;
-  const sw=navigator.serviceWorker;let C=0,N=0;const show=()=>{if(!C||!N)return;msg.textContent=C>=N?'최신 버전이에요.':`새 버전(v${N})이 있어요. '새 버전 받기'를 눌러 주세요.`;msg.classList.toggle('on',C<N)};
-  if(sw&&sw.controller){const f=e=>{if(e.data&&e.data.ver){C=vNum(e.data.ver);cur.textContent='v'+C;sw.removeEventListener('message',f);show()}};sw.addEventListener('message',f);sw.controller.postMessage('ver');setTimeout(()=>{if(!C)cur.textContent='알 수 없음'},3000)}else cur.textContent='알 수 없음';
-  fetch('sw.js?t='+Date.now(),{cache:'no-store'}).then(r=>r.text()).then(t=>{N=vNum((t.match(/const V='([^']+)'/)||[])[1]);nw.textContent=N?'v'+N:'알 수 없음';show()}).catch(()=>{nw.textContent='못 불러옴'})}
+let VER_NEW=false;
+async function verCheck(wait=0){const $=i=>document.getElementById(i),cur=$('ver-cur'),nw=$('ver-new'),msg=$('ver-msg'),b=$('ver-up');if(!cur)return;
+  const sw=navigator.serviceWorker;
+  const mine=new Promise(ok=>{if(!sw||!sw.controller)return ok(0);const end=v=>{sw.removeEventListener('message',f);ok(v)},f=e=>{if(e.data&&e.data.ver)end(vNum(e.data.ver))};sw.addEventListener('message',f);sw.controller.postMessage('ver');setTimeout(()=>end(0),3000)}).then(C=>{cur.textContent=C?'v'+C:'알 수 없음';return C});
+  const latest=fetch('sw.js?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{const N=vNum((t.match(/const V='([^']+)'/)||[])[1]);nw.textContent=N?'v'+N:'알 수 없음';return N}).catch(()=>{nw.textContent='못 불러옴';return 0});
+  const [C,N]=await Promise.all([mine,latest,new Promise(r=>setTimeout(r,wait))]);
+  VER_NEW=!!(C&&N&&C<N);b.textContent=VER_NEW?'새 버전 업데이트':'최신 버전 확인';msg.classList.toggle('on',VER_NEW);
+  msg.textContent=VER_NEW?`새 버전(v${N})이 있어요. '새 버전 업데이트'를 눌러 주세요.`:C&&N?'최신 버전이에요.':'버전을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.'}
+async function verTap(){if(VER_NEW)return verUpdate();
+  const b=document.getElementById('ver-up');b.disabled=true;b.textContent='확인 중…';document.getElementById('ver-msg').textContent='';
+  try{await verCheck(400)}finally{b.disabled=false}}
 async function verUpdate(){const b=document.getElementById('ver-up');b.disabled=true;b.textContent='받는 중…';
-  try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update();
-    const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}catch(e){}
+  // 새 버전 설치가 끝난 뒤에 새로 고침(먼저 새로 고치면 옛 버전이 그대로 남을 때가 있음). 설치할 게 없거나 15초가 넘으면 캐시를 비우고 새로 고침
+  try{const r=await navigator.serviceWorker.getRegistration();let ok=false;
+    if(r){const was=r.active;await r.update();const w=r.installing||r.waiting;
+      ok=w?await new Promise(res=>{const f=()=>{if(w.state==='activated')res(true);if(w.state==='redundant')res(false)};w.addEventListener('statechange',f);f();setTimeout(()=>res(false),15000)}):r.active!==was}
+    if(!ok){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(e){}
   location.reload()}
-if(document.getElementById('ver-up'))document.getElementById('ver-up').onclick=verUpdate;
+if(document.getElementById('ver-up'))document.getElementById('ver-up').onclick=verTap;
 const _os=window.openSettings;window.openSettings=(...a)=>{const r=_os&&_os(...a);verCheck();return r};
