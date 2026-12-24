@@ -244,8 +244,10 @@ function billFor(f,dd){if(f.kind!=='지출'||(!f.auto&&!f.asOf))return {...f,src
   if(E&&trust)return {...f,amt:E.amt,sheetAmt:f.amt,src:'추정',est:E};
   return {...f,src:f.asOf&&f.asOf<ym?'지난 값':'',stale:!!(f.asOf&&f.asOf<ym)}}
 const srcTag=f=>f.src==='명세서'?' · 명세서':f.src==='추정'?` · 추정(${f.est.from.getMonth()+1}월 사용분)`:f.src==='지난 값'?` · ⚠ ${+f.asOf.slice(5)}월 값`:'';
-function fixedIn(s,e){const out=[];for(const f of fixed()){for(let d=new Date(s.getFullYear(),s.getMonth(),1);d<=e;d=new Date(d.getFullYear(),d.getMonth()+1,1)){
-  const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),dd=new Date(d.getFullYear(),d.getMonth(),Math.min(f.day,last));if(dd>=s&&dd<=e)out.push({...billFor(f,dd),date:dd})}}
+// 메모에 '앞당김'이 있는 줄(월급)은 그날이 주말·공휴일이면 항상 직전 평일로 봄(사용자 12/24). 앞당겨지면 전달로 넘어갈 수 있어 e 다음 달까지 봄
+const payDay=(f,d,H)=>/앞당/.test(f.memo)?prevBiz(d,H):d;
+function fixedIn(s,e){const out=[],H=holSet();for(const f of fixed()){for(let d=new Date(s.getFullYear(),s.getMonth(),1),z=new Date(e.getFullYear(),e.getMonth()+1,1);d<=z;d=new Date(d.getFullYear(),d.getMonth()+1,1)){
+  const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),dd=payDay(f,new Date(d.getFullYear(),d.getMonth(),Math.min(f.day,last)),H);if(dd>=s&&dd<=e)out.push({...billFor(f,dd),date:dd})}}
   return out.sort((a,b)=>a.date-b.date)}
 // ── 결제 일정 실제 확인: 시트 '입출금' 탭(뱅샐 계좌 입출금 기록)에서 고정지출 탭 '확인 키워드'로 찾음 ──
 // 키워드: ','=또는, 공백=그리고. 단어=내용에 포함, @X=결제수단에 X 포함, @=X=결제수단이 X, -X=내용·결제수단에 X 있으면 뺌,
@@ -256,6 +258,7 @@ const HOL=new Set(['2026-01-01','2026-02-16','2026-02-17','2026-02-18','2026-03-
 const dsOf=d=>`${ymOf(d)}-${String(d.getDate()).padStart(2,'0')}`,addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const holSet=()=>{const t=sheet('휴일'),s=new Set(HOL);if(t)for(const r of t.rows){const d=pd(r[0]);if(d)s.add(dsOf(d))}return s};
 const bizDay=(d,H)=>{let x=new Date(d);while(x.getDay()===0||x.getDay()===6||H.has(dsOf(x)))x=addD(x,1);return x};
+const prevBiz=(d,H)=>{let x=new Date(d);while(x.getDay()===0||x.getDay()===6||H.has(dsOf(x)))x=addD(x,-1);return x};
 function bankLog(){const t=sheet('입출금');if(!t)return null;const di=col(t,/날짜/),ti=col(t,/시간/),yi=col(t,/타입/),xi=col(t,/내용/),ai=col(t,/금액/),pi=col(t,/결제/),ei=col(t,/내보낸/);
   const mk=(t,di,ti,yi,xi,ai,pi)=>t.rows.map(r=>({date:pd(r[di]),typ:String(r[yi]??''),txt:String(r[xi]??''),amt:num(r[ai]),pay:String(r[pi]??'').trim(),tm:ti>=0?hmOf(r[ti]):''})).filter(x=>x.date&&!isNaN(x.amt)&&x.amt);
   const rows=mk(t,di,ti,yi,xi,ai,pi);
@@ -288,8 +291,8 @@ function paidCheck(list,s,e){const L=bankLog(),H=holSet(),now=new Date(),t0=new 
     else if(t0<=g)st.k=t0.getTime()===f.date.getTime()&&!used.length?'today':'wait';
     else if(!L.ex||L.ex<=g)st.k='pend';
     else st.k=used.length?'part':'late'}
-  // 원금·이자를 한 번에 낸 기록을 나눠 쓰고 남은 금액(예정보다 더 낸 이자 등)은 마지막으로 쓴 항목에 더함 → 실제 금액 합이 기록과 맞음
-  for(const i in lastU)if(left[i]>0&&left[i]<Math.abs(L.rows[i].amt)&&lastU[i].k==='done'&&left[i]<=lastU[i].got*.5)lastU[i].real+=left[i];
+  // 원금·이자를 한 번에 낸 기록을 나눠 쓰고 남은 금액(예정보다 더 낸 이자 등)은 마지막으로 쓴 항목에 더함 → 실제 금액 합이 기록과 맞음. 들어온 돈은 월급+PI처럼 훨씬 커도 한 번에 들어온 것이라 다 더함
+  for(const i in lastU)if(left[i]>0&&left[i]<Math.abs(L.rows[i].amt)&&lastU[i].k==='done'&&(L.rows[i].amt>0||left[i]<=lastU[i].got*.5))lastU[i].real+=left[i];
   for(const f of list){if(!f.chk||f.date>t0)continue;f.st=res.get(key(f))}
   return {on,ex:L.ex}}
 const md=d=>`${d.getMonth()+1}/${d.getDate()}`,dow=d=>'일월화수목금토'[d.getDay()];
@@ -597,7 +600,7 @@ window.dcaAdvice=()=>data&&dcaAdvice();
 window.budgetSummary=()=>{
   if(!data)return null;const P=period(0),all=spendRows(),sp=all.filter(x=>x.date>=P.s&&x.date<=P.e),bs=budgets();let FB=null;try{FB=freeBudget(P,sp,all)}catch(e){console.error(e)}
   const t=new Date(),t0=new Date(t.getFullYear(),t.getMonth(),t.getDate()),t7=new Date(t0);t7.setDate(t7.getDate()+7);
-  return {P,fb:!!FB,spent:FB?FB.spent:sp.filter(x=>!sepCat(x.cat)).reduce((a,x)=>a+x.amt,0),budget:FB?FB.free:bs.filter(b=>!sepCat(b.cat)).reduce((a,x)=>a+x.amt,0),count:sp.length,days:Math.round((P.e-t0)/864e5)+1,due:fixedIn(t0,t7),late:(()=>{try{const s1=new Date(t0.getFullYear(),t0.getMonth()-1,1),L=fixedIn(s1,t0),R=paidCheck(L,s1,t0);if(!R.on)return {on:false,rows:[],pend:0};const st=f=>f.date<t0&&f.st;return {on:true,rows:L.filter(f=>st(f)&&['late','part','wait'].includes(f.st.k)),pend:L.filter(f=>st(f)&&f.st.k==='pend').length,ex:R.ex}}catch(e){console.error(e);return {on:false,rows:[],pend:0}}})(),nw:netWorth(),goals:goals()};
+  return {P,fb:!!FB,spent:FB?FB.spent:sp.filter(x=>!sepCat(x.cat)).reduce((a,x)=>a+x.amt,0),budget:FB?FB.free:bs.filter(b=>!sepCat(b.cat)).reduce((a,x)=>a+x.amt,0),count:sp.length,days:Math.round((P.e-t0)/864e5)+1,due:(()=>{const D=fixedIn(t0,t7);try{paidCheck(D,t0,t7)}catch(e){console.error(e)}return D})(),late:(()=>{try{const s1=new Date(t0.getFullYear(),t0.getMonth()-1,1),L=fixedIn(s1,t0),R=paidCheck(L,s1,t0);if(!R.on)return {on:false,rows:[],pend:0};const st=f=>f.date<t0&&f.st;return {on:true,rows:L.filter(f=>st(f)&&['late','part','wait'].includes(f.st.k)),pend:L.filter(f=>st(f)&&f.st.k==='pend').length,ex:R.ex}}catch(e){console.error(e);return {on:false,rows:[],pend:0}}})(),nw:netWorth(),goals:goals()};
 };
 
 const bar=(p,cls)=>`<div class="bar ${cls||''}"><i style="width:${Math.max(0,Math.min(100,p*100)).toFixed(1)}%"></i></div>`;
@@ -1021,7 +1024,7 @@ function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ym
     if(!(want>0))return;
     if(!f&&L&&rows[0].chk&&P.s>=L.first&&L.ex>=P.e)return;
     if(!f||!L||P.s<L.first){inn.push({name,g,amt:want,st:'plan'});return}
-    const last=new Date(P.e.getFullYear(),P.e.getMonth()+1,0).getDate();let due=new Date(P.s.getFullYear(),P.s.getMonth(),Math.min(f.day,last));if(due<P.s)due=new Date(due.getFullYear(),due.getMonth()+1,due.getDate());
+    const last=new Date(P.e.getFullYear(),P.e.getMonth()+1,0).getDate();let due=new Date(P.s.getFullYear(),P.s.getMonth(),Math.min(f.day,last));if(due<P.s)due=new Date(due.getFullYear(),due.getMonth()+1,due.getDate());due=payDay(f,due,H);
     const lim=bizDay(due,H);inn.push({name,g,amt:want,due,st:lim>=t0||L.ex<=lim?'wait':'late'})};
   const pay=plan.filter(x=>!share(x.name)),shr=plan.filter(x=>share(x.name)),fp=fx.find(f=>!share(f.name));
   add('월급','pay',pay,fp);
@@ -1218,7 +1221,7 @@ function render(){
   const fx=fixedIn(P.s,P.e),inc=fx.filter(f=>f.kind==='수입').reduce((a,f)=>a+f.amt,0),out=fx.filter(f=>f.kind==='지출').reduce((a,f)=>a+f.amt,0);
   const PC=paidCheck(fx,P.s,P.e);
   $('bfixed').innerHTML=fx.length?fx.map(f=>`<li class="${paidCls(f,PC.on,t0)}"><span class="d">${f.date.getMonth()+1}/${f.date.getDate()}</span><span class="n">${esc(f.name)}<small>${esc(f.acct)}${srcTag(f)}</small>${paidTag(f,PC.on)}</span><b class="${f.kind==='수입'?'up':f.kind==='이체'?'mut':''}">${f.kind==='수입'?'+':f.kind==='이체'?'↔':'−'}${krw(f.amt)}</b></li>`).join('')+
-    `<li class="sum"><span class="d"></span><span class="n">합계</span><b>+${krw(inc)} / −${krw(out)}</b></li>`+(PC.on?(PC.ex&&fx.some(f=>f.st)?`<li class="note">✓는 시트 '입출금' 탭(뱅샐 ${md(PC.ex)} 내보내기)에 실제 기록이 있을 때만 붙어요. 주말·공휴일이면 다음 영업일까지 기다려요.</li>`:''):`<li class="note">시트에 '입출금' 탭과 고정지출 '확인 키워드' 열을 두면 실제로 들어오고 나간 것만 ✓로 보여요.</li>`):'<li class="note">시트 \'고정지출\' 탭을 채우면 보여요.</li>';
+    `<li class="sum"><span class="d"></span><span class="n">합계</span><b>+${krw(inc)} / −${krw(out)}</b></li>`+(PC.on?(PC.ex&&fx.some(f=>f.st)?`<li class="note">✓는 시트 '입출금' 탭(뱅샐 ${md(PC.ex)} 내보내기)에 실제 기록이 있을 때만 붙어요. 주말·공휴일이면 다음 영업일까지 기다리고, 월급은 직전 평일로 봐요.</li>`:''):`<li class="note">시트에 '입출금' 탭과 고정지출 '확인 키워드' 열을 두면 실제로 들어오고 나간 것만 ✓로 보여요.</li>`):'<li class="note">시트 \'고정지출\' 탭을 채우면 보여요.</li>';
   const top8=sp.slice(0,8);$('bspend').innerHTML=sp.length?top8.map((x,i)=>`<li data-i="${i}" class="tap"><span class="d">${x.date.getMonth()+1}/${x.date.getDate()}</span><span class="n">${esc(x.memo||x.cat)}<small>${esc(x.cat)}${x.pay?' · '+esc(x.pay):''}${instTag(x)}</small>${x.note?`<small class="sl-note">${esc(x.note)}</small>`:''}</span><b>${won(x.amt)}</b></li>`).join(''):'<li class="note">이 기간 지출 기록이 없어요. 뱅크샐러드 내보내기 파일을 올려 주시면 시트에 채워 넣어요.</li>';
   $('bspend').querySelectorAll('li[data-i]').forEach(li=>li.onclick=()=>openRecat(top8[+li.dataset.i]));
   const N=netWorth();
