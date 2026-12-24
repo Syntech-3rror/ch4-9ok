@@ -894,17 +894,16 @@ const SPAY_SKIP=/온라인|쇼핑몰|네이버|쿠팡|배달|구독|인터넷/;
 // 사용처 멤버십 바코드: 번호는 이 기기(localStorage)에만 저장, 시트·저장소엔 안 올림. Code128로 그려서 계산대에서 바로 찍기
 const MB_RE=/바코드|멤버십|포인트/,MBK='mb.codes';
 const mbAll=()=>{try{return JSON.parse(localStorage.getItem(MBK)||'{}')}catch(e){return {}}};
-// 저장된 키 찾기: 똑같은 이름이 없으면 그 이름이 들어간 키(예: 'GS&POINT' ↔ GS25 줄의 '우리동네GS 앱 GS&POINT 바코드')를 같이 씀
-const mbKey=k=>{const A=mbAll();if(A[k])return k;return k.length>=4&&Object.keys(A).find(x=>x.includes(k))||k};
-const mbGet=k=>mbAll()[mbKey(k)]||'';
-function mbSet(k,v){const A=mbAll(),r=mbKey(k);if(v)A[r]=v;else delete A[r];localStorage.setItem(MBK,JSON.stringify(A))}
+// 줄(멤버십)마다 따로 저장. GS 주유소(주유 줄 'GS&POINT')와 GS25(편의점 줄 '우리동네GS 앱 GS&POINT 바코드')도 번호가 달라서 안 섞음(v145)
+const mbGet=k=>mbAll()[k]||'';
+function mbSet(k,v){const A=mbAll();if(v)A[k]=v;else delete A[k];localStorage.setItem(MBK,JSON.stringify(A))}
 // 앱 칸이 '주유소 멤버십(GS&POINT·OK캐쉬백·…)'처럼 괄호 안에 여러 개면 멤버십마다 따로 등록·보기
 const mbParts=t=>{const m=String(t).match(/^(.*?)\s*\(([^)]+)\)\s*$/);if(!m)return null;const P=m[2].split(/\s*[·,\/]\s*/).filter(Boolean);return P.length>1?{head:m[1],P}:null};
 const mbBtn=(k,label)=>`<button type="button" class="pl-app pl-bc" data-mb="${esc(k)}">${label} ${mbGet(k)?'<span class="ln-t">바코드 보기</span>':'<span class="ln-t mut">등록 필요</span>'}</button>`;
 function mbHTML(t){if(!MB_RE.test(t))return `<p class="pl-app">＋ ${esc(t)}</p>`;const S=mbParts(t);
   return S?`<p class="pl-app">＋ ${esc(S.head)}</p><div class="pl-mbs">${S.P.map(k=>mbBtn(k,esc(k))).join('')}</div>`:mbBtn(t,'＋ '+esc(t))}
 // 번호를 어느 앱에서 찾는지 안내(사용자 폰 '주유소' 폴더 기준)
-const MB_APP=[[/GS&POINT/i,'에너지플러스·우리동네GS'],[/OK\s*캐쉬백|OK\s*cashbag/i,'OK Cashbag'],[/S-?OIL/i,'MY S-OIL'],[/블루포인트/,'HD현대오일뱅크 카앤'],[/CU/,'포켓CU']];
+const MB_APP=[[/우리동네GS|GS25/i,'우리동네GS'],[/GS&POINT/i,'에너지플러스(GS칼텍스)'],[/OK\s*캐쉬백|OK\s*cashbag/i,'OK Cashbag'],[/S-?OIL/i,'MY S-OIL'],[/블루포인트/,'HD현대오일뱅크 카앤'],[/CU/,'포켓CU']];
 const mbApp=k=>(MB_APP.find(([r])=>r.test(k))||[])[1]||'';
 const C128='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
 // 숫자만이고 짝수 자리면 C(두 자리씩, 짧게), 아니면 B. 숫자 홀수 자리는 B로 첫 글자 → C로 나머지
