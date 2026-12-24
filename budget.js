@@ -895,17 +895,22 @@ const SPAY_SKIP=/온라인|쇼핑몰|네이버|쿠팡|배달|구독|인터넷/;
 const MB_RE=/바코드|멤버십|포인트/,MBK='mb.codes';
 const mbAll=()=>{try{return JSON.parse(localStorage.getItem(MBK)||'{}')}catch(e){return {}}};
 // 줄(멤버십)마다 따로 저장. GS 주유소(주유 줄 'GS&POINT')와 GS25(편의점 줄 '우리동네GS 앱 GS&POINT 바코드')도 번호가 달라서 안 섞음(v145)
-const mbGet=k=>mbAll()[k]||'';
-function mbSet(k,v){const A=mbAll();if(v)A[k]=v;else delete A[k];localStorage.setItem(MBK,JSON.stringify(A))}
+// 저장 키는 끝의 '바코드'를 뗀 멤버십 이름: 같은 이름(예: 이마트24·스타필드·마트의 '신세계포인트')은 한 번호를 같이 씀(v148). 예전 키(끝에 '바코드' 붙은 것)도 읽음
+const mbNorm=k=>String(k).replace(/\s*바코드\s*$/,'');
+const mbGet=k=>{const A=mbAll(),n=mbNorm(k);return A[n]||A[k]||A[n+' 바코드']||''};
+function mbSet(k,v){const A=mbAll(),n=mbNorm(k);if(v)A[n]=v;else delete A[n];if(n!==k)delete A[k];delete A[n+' 바코드'];localStorage.setItem(MBK,JSON.stringify(A))}
 // 앱 칸이 '주유소 멤버십(GS&POINT·OK캐쉬백·…)'처럼 괄호 안에 여러 개면 멤버십마다 따로 등록·보기
-const mbParts=t=>{const m=String(t).match(/^(.*?)\s*\(([^)]+)\)\s*$/);if(!m)return null;const P=m[2].split(/\s*[·,\/]\s*/).filter(Boolean);return P.length>1?{head:m[1],P}:null};
+// 괄호 없이 'A·B 바코드'처럼 이어 쓴 것도 나눔(마트 '신세계포인트·L.POINT 바코드')
+const mbParts=t=>{t=String(t);const m=t.match(/^(.*?)\s*\(([^)]+)\)\s*$/);const sp=x=>x.split(/\s*[·,\/]\s*/).filter(Boolean);
+  if(m){const P=sp(m[2]);return P.length>1?{head:m[1],P}:null}
+  if(!/\(/.test(t)&&t.includes('·')){const P=sp(mbNorm(t));return P.length>1?{head:'',P}:null}return null};
 const mbBtn=(k,label)=>`<button type="button" class="pl-app pl-bc" data-mb="${esc(k)}">${label} ${mbGet(k)?'<span class="ln-t">바코드 보기</span>':'<span class="ln-t mut">등록 필요</span>'}</button>`;
 function mbHTML(t){if(!MB_RE.test(t))return `<p class="pl-app">＋ ${esc(t)}</p>`;const S=mbParts(t);
-  return S?`<p class="pl-app">＋ ${esc(S.head)}</p><div class="pl-mbs">${S.P.map(k=>mbBtn(k,esc(mbName(k)))).join('')}</div>`:mbBtn(t,'＋ '+esc(t))}
+  return S?`${S.head?`<p class="pl-app">＋ ${esc(S.head)}</p>`:''}<div class="pl-mbs">${S.P.map(k=>mbBtn(k,(S.head?'':'＋ ')+esc(mbName(k)))).join('')}</div>`:mbBtn(t,'＋ '+esc(t))}
 // 보여 줄 이름만 바꿈(저장 키는 시트 글 그대로라 등록한 번호 유지)
 const MB_NAME={'블루포인트':'현대오일뱅크(블루포인트)'},mbName=k=>MB_NAME[k]||k;
 // 번호를 어느 앱에서 찾는지 안내(사용자 폰 '주유소' 폴더 기준)
-const MB_APP=[[/우리동네GS|GS25/i,'우리동네GS'],[/GS&POINT/i,'에너지플러스(GS칼텍스)'],[/OK\s*캐쉬백|OK\s*cashbag/i,'OK Cashbag'],[/S-?OIL/i,'MY S-OIL'],[/블루포인트/,'HD현대오일뱅크 카앤'],[/CU/,'포켓CU']];
+const MB_APP=[[/우리동네GS|GS25/i,'우리동네GS'],[/GS&POINT/i,'에너지플러스(GS칼텍스)'],[/OK\s*캐쉬백|OK\s*cashbag/i,'OK Cashbag'],[/S-?OIL/i,'MY S-OIL'],[/블루포인트/,'HD현대오일뱅크 카앤'],[/CU/,'포켓CU'],[/L\.?\s*POINT/i,'L.POINT']];
 const mbApp=k=>(MB_APP.find(([r])=>r.test(k))||[])[1]||'';
 const C128='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
 // 숫자만이고 짝수 자리면 C(두 자리씩, 짧게), 아니면 B. 숫자 홀수 자리는 B로 첫 글자 → C로 나머지
