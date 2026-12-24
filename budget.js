@@ -38,13 +38,13 @@ function api(params){
 const AT='budget.at',FRESH_MS=5*60e3;
 const upTxt=u=>`${new Date(u).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}에 불러옴`;
 async function load(force){
-  force=force===true;
+  force=force===true||rsDue().length>0; // 시트에 아직 없는 분류·메모가 있으면 시트를 새로 읽어 확인한 뒤 다시 보냄
   if(!localStorage.getItem(LS.url)||!localStorage.getItem(LS.key)){conn('off');$('bview').hidden=true;document.body.classList.toggle('nodata',!data);setStatus('구글시트를 아직 연결하지 않았어요. 오른쪽 위 설정(⚙)에서 연결해 주세요.');return}
   if(!force&&data&&Date.now()-(+localStorage.getItem(AT)||0)<FRESH_MS){conn('ok',data.updated);setStatus(upTxt(data.updated));render();window.renderSpendList&&renderSpendList();return}
   setStatus('구글시트에서 불러오는 중…');conn('load');
   try{const j=await api(force?{fresh:1}:data&&data.ver?{ver:data.ver}:{});
     if(j.same&&data){data.updated=j.updated||data.updated}else{data=j;localStorage.setItem(LS.cache,JSON.stringify(j))}
-    localStorage.setItem(AT,Date.now());conn('ok',data.updated||new Date().toISOString());setStatus(upTxt(data.updated))}
+    localStorage.setItem(AT,Date.now());conn('ok',data.updated||new Date().toISOString());setStatus(upTxt(data.updated));setTimeout(rsSend,0)}
   catch(e){if(!data){const c=localStorage.getItem(LS.cache);if(c)data=JSON.parse(c)}setStatus(`불러오지 못했어요(${e.message}).`+(data?' 마지막으로 받은 내용이에요.':''),true);conn('err',data?.updated)}
   render();window.renderSpendList&&renderSpendList();
 }
@@ -77,15 +77,14 @@ let SR={d:null,v:-1,rows:null},rcVer=0;
 // ── 내역 메모: 시트 '내역 메모' 탭 + 이 기기(localStorage 'budget.note'). 같은 건(날짜·금액·메모·결제수단)의 마지막 기록이 이김, 빈 메모 = 지움 ──
 const NTK='budget.note';
 const ntLocal=()=>{try{return JSON.parse(localStorage.getItem(NTK)||'[]')}catch(e){return []}};
-function ntSheet(){const t=sheet('내역 메모');if(!t)return [];const d=col(t,/날짜/),a=col(t,/금액/),m=col(t,/^메모|가게/),p=col(t,/결제/),n=col(t,/내 메모/);if(n<0)return [];
+function ntSheet(){const t=sheet('내역 메모');if(!t)return [];const d=col(t,/날짜/),a=col(t,/금액/),m=col(t,/^메모|가게/),p=col(t,/결제/),n=col(t,/내역? 메모/);if(n<0)return [];
   return t.rows.map(x=>({ds:String(x[d]).replace(/^'/,'').slice(0,10),amt:num(x[a]),memo:String(x[m]??'').trim(),pay:rcPay(x[p]),note:String(x[n]??'').trim()})).filter(x=>x.ds)}
 function ntPrune(loc,sh){const up=Date.parse(data?.updated||''),g={};loc.forEach(l=>{(g[rcKey(l)]=g[rcKey(l)]||[]).push(l)});const keep=new Set();
   for(const k in g){const L=g[k],l=L[L.length-1],same=sh.filter(x=>rcKey(x)===k),s=same[same.length-1];if(s&&s.note===l.note&&(!l.t||(!isNaN(up)&&up>l.t)))continue;keep.add(l)}
   return loc.filter(l=>keep.has(l))}
 function setNote(x,note){note=String(note||'').trim().slice(0,200);const e={ds:x.ds,amt:Math.round(x.amt0??x.amt),memo:String(x.memo||'').trim(),pay:rcPay(x.pay),note,t:Date.now()};
   const L=ntLocal();L.push(e);localStorage.setItem(NTK,JSON.stringify(L));rcVer++;
-  const url=localStorage.getItem(LS.url),key=localStorage.getItem(LS.key);
-  if(url&&key)fetch(url,{method:'POST',mode:'no-cors',body:new URLSearchParams({key,action:'note',ds:e.ds,amt:e.amt,memo:e.memo,pay:e.pay,note})}).catch(()=>{});
+  postRec(NTK,e).catch(()=>{}); // 못 들어가면 다음에 열 때 rsSend가 다시 보냄
   render();window.renderSpendList&&renderSpendList()}
 // 시트 '자동 분류'(가게 키워드 → 분류, 예: 구독)와 '빼는 결제'(법인카드·회사 식대처럼 본인 돈이 아닌 결제)
 let EXC={n:0,amt:0};
@@ -152,10 +151,27 @@ function voidPairs(rows){VOID={pairs:0,part:0,dup:0,dupAmt:0,amt:0,left:[]};cons
   return rows.filter(x=>!drop.has(x))}
 function recat(x,cat,scope){const e={ds:x.ds,amt:Math.round(x.amt0??x.amt),memo:String(x.memo||'').trim(),pay:rcPay(x.pay),cat,scope,t:Date.now()};
   const L=rcLocal();L.push(e);localStorage.setItem(RCK,JSON.stringify(L));rcVer++;
-  // 시트에도 저장(Apps Script 새 버전이 배포돼 있어야 함). 응답은 못 읽으니 다음 불러오기 때 시트에 있으면 기기 쪽을 지움
-  const url=localStorage.getItem(LS.url),key=localStorage.getItem(LS.key);
-  if(url&&key)fetch(url,{method:'POST',mode:'no-cors',body:new URLSearchParams({key,action:'recat',ds:e.ds,amt:e.amt,memo:e.memo,pay:e.pay,cat,scope})}).catch(()=>{});
+  // 시트에도 저장. 응답은 못 읽으니 다음 불러오기 때 시트에 있으면 기기 쪽을 지우고, 없으면 rsSend가 다시 보냄
+  postRec(RCK,e).catch(()=>{});
   render();window.renderSpendList&&renderSpendList();window.renderHome&&renderHome()}
+// ── 시트에 못 들어간 분류·메모 다시 보내기: 불러온 시트에 없는 기기 기록만 순서대로 한 건씩 보내고, 시트를 새로 읽어 들어갔는지 확인 ──
+// 기록의 s=마지막으로 보낸 때, n=다시 보낸 횟수. 같은 줄이 여러 번 쌓이지 않게 보낼 때마다 더 오래 쉬고 RS_MAX번까지만 보냄
+const RS_GAP=[1,5,30,120,720,1440].map(m=>m*60e3),RS_MAX=10;let rsBusy=false;
+const rsLast=o=>Math.max(o.t||0,o.s||0);
+// 숫자뿐이거나 =,+,-로 시작하는 가게 이름은 앞에 '를 붙여 시트가 숫자·수식으로 바꾸지 않게 함(바뀌면 앱이 같은 건인지 못 알아봄)
+const rsText=v=>/^([=+\-]|[\d\s.,:\/\-%]+$)/.test(v)?"'"+v:v;
+function postRec(store,o){const url=localStorage.getItem(LS.url),key=localStorage.getItem(LS.key);if(!url||!key)return Promise.reject(new Error('연결 안 됨'));
+  const b={key,ds:o.ds,amt:o.amt,memo:rsText(o.memo),pay:o.pay,...(store===RCK?{action:'recat',cat:o.cat,scope:o.scope}:{action:'note',note:o.note})};
+  return fetch(url,{method:'POST',mode:'no-cors',keepalive:true,body:new URLSearchParams(b)})}
+function rsDue(){if(!data)return [];const now=Date.now(),ok=o=>(o.n||0)<RS_MAX&&now-rsLast(o)>=RS_GAP[Math.min(o.n||0,RS_GAP.length-1)];
+  return [...rcPrune(rcLocal(),rcSheet()).filter(ok).map(o=>[RCK,o]),...ntPrune(ntLocal(),ntSheet()).filter(ok).map(o=>[NTK,o])]}
+// 저장소를 다시 읽어 그 기록에만 표시(보내는 동안 새로 바꾼 기록을 덮지 않게)
+function rsMark(store,o,f){const get=store===RCK?rcLocal:ntLocal,k=x=>JSON.stringify([x.ds,x.amt,x.memo,x.pay,x.cat,x.scope,x.note,x.t]),L=get(),x=L.find(y=>k(y)===k(o));if(!x)return false;f(x);localStorage.setItem(store,JSON.stringify(L));return true}
+async function rsSend(){if(rsBusy)return;const up=Date.parse(data?.updated||'');if(isNaN(up))return;
+  const Q=rsDue().filter(([,o])=>up>rsLast(o));if(!Q.length)return; // 마지막으로 보낸 뒤에 읽은 시트에도 없을 때만
+  rsBusy=true;let sent=0;
+  try{for(const [store,o] of Q){if(!rsMark(store,o,x=>{x.s=Date.now()}))continue;await postRec(store,o);rsMark(store,o,x=>{x.n=(x.n||0)+1});sent++}}catch(e){}finally{rsBusy=false}
+  if(sent){await load(true);window.renderHome&&renderHome()}}
 function allCats(){const c=[...budgets().map(b=>b.cat),...[...SEP_CATS].filter(k=>!budgets().some(b=>b.cat===k))];for(const x of spendRows())if(!c.includes(x.cat0))c.push(x.cat0);for(const x of spendRows())if(!c.includes(x.cat))c.push(x.cat);return c.filter(Boolean)}
 // 분류 바꾸기 시트(아래에서 올라오는 창)
 function openRecat(x){if(typeof x==='number')x=spendRows()[x];if(!x)return;const box=$('rcsheet'),same=spendRows().filter(y=>rcNorm(y.memo)&&rcNorm(y.memo)===rcNorm(x.memo)).length;
@@ -198,9 +214,9 @@ window.renderSpendList=()=>{const box=$('slist');if(!box||$('tab-spend').hidden)
   const T1=new Date(),y1=`${T1.getFullYear()-1}-${String(T1.getMonth()+1).padStart(2,'0')}-${String(T1.getDate()).padStart(2,'0')}`; // 최근 1년 = 1년 전 다음 날부터
   const inM=x=>!SL.m||(SL.m==='1y'?x.ds>y1:SL.m[0]==='y'?x.ds.startsWith(SL.m.slice(1)):x.ds.startsWith(SL.m));
   const L=all.filter(x=>inM(x)&&(!SL.cat||x.cat===SL.cat)&&(!q||(String(x.memo)+' '+x.pay+' '+x.cat+' '+(x.note||'')).toLowerCase().includes(q)));
-  const tot=L.reduce((a,x)=>a+x.amt,0),rc=all.filter(x=>x.recat).length,pend=rcLocal().length;
+  const tot=L.reduce((a,x)=>a+x.amt,0),rc=all.filter(x=>x.recat).length,pend=[[rcLocal().length,'분류'],[ntLocal().length,'메모']].filter(p=>p[0]).map(([n,t])=>`바꾼 ${t} ${n}건`).join(', ');
   const filt=SL.m||SL.cat||q,refund=L.filter(x=>x.amt<0).reduce((a,x)=>a+x.amt,0);
-  $('sl-sum').innerHTML=`${filt?'찾은 내역 ':''}<b>${L.length.toLocaleString('ko-KR')}건</b> · 합계 <b>${won(tot)}</b>${refund?` (환불 ${won(-refund)} 뺀 금액)`:''}${rc?` · 분류 바꾼 내역 ${rc}건`:''}${pend?`<small>바꾼 분류 ${pend}건은 아직 이 기기에만 있어요. Apps Script 새 버전이 배포되면 시트에도 저장돼요.</small>`:''}`;
+  $('sl-sum').innerHTML=`${filt?'찾은 내역 ':''}<b>${L.length.toLocaleString('ko-KR')}건</b> · 합계 <b>${won(tot)}</b>${refund?` (환불 ${won(-refund)} 뺀 금액)`:''}${rc?` · 분류 바꾼 내역 ${rc}건`:''}${pend?`<small>${pend}은 아직 시트에 저장되지 않았어요. ${[...rcLocal(),...ntLocal()].some(o=>o.n>=RS_MAX)?`${RS_MAX}번 다시 보내도 안 들어간 기록이 있어요. Claude에게 확인을 맡겨 주세요.`:'앱을 열 때 자동으로 다시 보내고, 저장이 확인되면 이 문구가 사라져요.'}</small>`:''}`;
   let h='',cur='',shown=L.slice(0,SL.n);const W='일월화수목금토';
   const dayTot={};for(const x of L)dayTot[x.ds]=(dayTot[x.ds]||0)+x.amt;
   for(const x of shown){if(x.ds!==cur){if(cur)h+='</ul>';cur=x.ds;h+=`<div class="sl-d"><b>${x.date.getMonth()+1}월 ${x.date.getDate()}일 (${W[x.date.getDay()]})</b><span>${krw(dayTot[cur])}</span></div><ul class="sl-ul">`}
