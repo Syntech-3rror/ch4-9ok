@@ -1050,13 +1050,22 @@ function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ym
   const got=inn.filter(x=>x.st!=='late').reduce((a,x)=>a+x.amt,0),spent=out.reduce((a,x)=>a+x.amt,0);
   return {inn,out,got,spent,left:got-spent}}
 
-// 지금 가진 주식 잔액(사용자 12/24): 투자 탭 '평가액 합계'와 같은 값(holdings). 어느 달을 보고 있어도 지금 기준. 현재가를 새로 받으면 투자 탭과 같이 바뀌게 줄만 다시 그림
-function renderStk(){const el=$('stkd');if(!el)return;const H=data&&holdings();el.hidden=!(H&&H.items.length);if(el.hidden)return;
-  const g=H.costV-H.cost,sg=v=>(v>0?'+':'')+krw(v);
-  el.innerHTML=`<summary><span>지금 주식 잔액</span><b>${krw(H.total)}</b></summary>
+// 주식 잔액(사용자 12/24): 이번 달은 지금 잔액(투자 탭 '평가액 합계'와 같은 값, 현재가를 새로 받으면 같이 바뀜), 지난달은 시트 '주식 월말 잔액' 탭(날짜·증권사·종목·산 돈(원)·평가금액(원))에서 그 달 말에 가장 가까운 기록
+// 그 달 첫날 ~ 마지막 날 + 7일 안의 날짜만 봄. 없으면 금액을 짐작하지 않고 '기록 없음'. '합계' 줄이 있으면 그 금액이 합계(종목을 모르거나 반올림한 기록)
+function stockAt(P){const t=sheet('주식 월말 잔액');if(!t)return null;const d=col(t,/날짜/),b=col(t,/증권/),s=col(t,/종목/),c=col(t,/산 돈/),v=col(t,/평가/);if([d,s,v].some(i=>i<0))return null;
+  const day=r=>String(r[d]??'').slice(0,10),end=new Date(P.e.getFullYear(),P.e.getMonth(),P.e.getDate(),12),gap=x=>Math.round((new Date(x+'T12:00:00')-end)/864e5),from=ymd(P.s);
+  const on=[...new Set(t.rows.map(day))].filter(x=>/^\d{4}-\d\d-\d\d$/.test(x)&&x>=from&&gap(x)<=7).sort((a,b)=>Math.abs(gap(a))-Math.abs(gap(b))||(a<b?-1:1))[0];if(!on)return null;
+  const R=t.rows.filter(r=>day(r)===on&&!isNaN(num(r[v]))).map(r=>({name:String(r[s]??'').trim(),acct:b<0?'':String(r[b]??''),cost:c<0?NaN:num(r[c]),v:num(r[v])})),sumR=R.find(x=>x.name==='합계'),items=R.filter(x=>x!==sumR&&x.v).sort((a,b)=>b.v-a.v);
+  const st=items.filter(x=>symOf(x.name)!=='CASH'),known=st.length&&st.every(x=>!isNaN(x.cost)); // 산 돈을 모르는 종목이 하나라도 있으면 손익은 안 보여 줌
+  return {on,items,total:sumR?sumR.v:items.reduce((a,x)=>a+x.v,0),cost:known?st.reduce((a,x)=>a+x.cost,0):0,costV:st.reduce((a,x)=>a+x.v,0)}}
+function renderStk(){const el=$('stkd');if(!el)return;const P=period(offset),nowM=offset===0,H=data&&(nowM?holdings():stockAt(P)),mm=`${P.e.getMonth()+1}월`;
+  el.hidden=!data||(nowM&&!(H&&H.items.length))||(!nowM&&!sheet('주식 월말 잔액'));if(el.hidden)return;
+  if(!H){el.innerHTML=`<summary><span>${mm} 말 주식 잔액</span><b class="no">기록 없음</b></summary><p class="note">이 달 말에 가까운 주식 잔액 기록이 없어요.</p>`;return}
+  const g=H.costV-H.cost,sg=v=>(v>0?'+':'')+krw(v),on=nowM?'':`${+H.on.slice(5,7)}/${+H.on.slice(8)}`;
+  el.innerHTML=`<summary><span>${nowM?'지금':mm+' 말'} 주식 잔액${on?`<small>${on} 기록</small>`:''}</span><b>${krw(H.total)}</b></summary>
       ${H.cost?`<p class="lt-eq">산 돈 <b>${krw(H.cost)}</b> · 손익 <b class="${g<0?'dn':'up'}">${sg(g)} (${g>0?'+':g<0?'−':''}${Math.abs(g/H.cost*100).toFixed(1)}%)</b></p>`:''}
-      <ul>${H.items.map(x=>`<li><span>${esc(x.name)}<small>${esc(x.acct)}</small></span><b>${krw(x.v)}</b></li>`).join('')}</ul>
-      <p class="note">보고 있는 달과 상관없이 지금 기준이에요. 투자 탭 '평가액 합계'와 같은 금액이고, 비트코인과 증권 계좌에 남은 현금도 들어 있어요. 받은 돈·쓴 돈 계산에는 안 들어가요.</p>`}
+      ${H.items.length?`<ul>${H.items.map(x=>`<li><span>${esc(x.name)}<small>${esc(x.acct)}</small></span><b>${krw(x.v)}</b></li>`).join('')}</ul>`:''}
+      <p class="note">${nowM?"투자 탭 '평가액 합계'와 같은 금액이에요.":`${mm} 말에 가장 가까운 ${on} 기록이에요.${H.items.length?'':' 이 날은 합계만 남아 있어요.'}`} 증권 계좌에 남은 현금도 들어 있어요. 받은 돈·쓴 돈 계산에는 안 들어가요.</p>`}
 window.renderStk=renderStk;
 
 // 엄마 분담금 남은 잔액(사용자 12/24) = 받기로 한 돈 + 빌려준 돈 − 받은 돈. 시트 '엄마 분담금' 탭(구분·달·금액(만원)·메모):
@@ -1234,7 +1243,7 @@ function render(){
     $('bmonthly').innerHTML=`<div class="leg">${ys.map((y,k)=>`<span><i style="background:var(${cs[k%3]})"></i>${esc(y)}</span>`).join('')}</div><div class="chart" id="mc"></div>${auto?`<p class="note">흐린 막대는 시트에 숫자가 없어 앱이 지출 탭으로 계산한 달이에요(카드값 보정 전): ${M.rows.map((r,i)=>ser.some(s=>s.a[i])?esc(String(r[0])):'').filter(Boolean).join(', ')}. 시트에 숫자를 넣으면 그 숫자로 바뀌어요.</p>`:''}`;
     bars($('mc'),M.rows.map(r=>String(r[0])),ser)}
   else $('bmonthly').innerHTML='';
-  const known=['주식 판 돈','엄마 분담금','지난 입출금','할부','내역 메모','자동 분류','빼는 결제','사용처 추천','_메모','대출 우대조건','분류 변경','카드 실적','알림 지출','보유 기록','주식모으기','_월별 계획','예산','지출','고정지출','목표','순자산','월별 생활비','보유','마통','금리특약','계좌','적립 계산','연말정산','입출금','휴일','지난 지출'];
+  const known=['주식 월말 잔액','주식 판 돈','엄마 분담금','지난 입출금','할부','내역 메모','자동 분류','빼는 결제','사용처 추천','_메모','대출 우대조건','분류 변경','카드 실적','알림 지출','보유 기록','주식모으기','_월별 계획','예산','지출','고정지출','목표','순자산','월별 생활비','보유','마통','금리특약','계좌','적립 계산','연말정산','입출금','휴일','지난 지출'];
   $('bextra').innerHTML=(data.sheets||[]).filter(s=>!known.includes(s.name)).map(s=>{const v=(s.values||[]).filter(r=>r.some(c=>c!==''));if(!v.length)return '';
     return `<h2>${esc(s.name)}</h2><div class="scroll"><table><thead><tr>${v[0].map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${v.slice(1).map(r=>`<tr>${v[0].map((_,i)=>`<td>${i&&!isNaN(num(r[i]))?num(r[i]).toLocaleString('ko-KR'):esc(r[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}).join('');
   window.renderHome&&renderHome();window.renderHold&&renderHold();try{window.renderSell&&renderSell()}catch(e){}
