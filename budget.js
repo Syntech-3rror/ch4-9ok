@@ -901,7 +901,9 @@ function mbSet(k,v){const A=mbAll();if(v)A[k]=v;else delete A[k];localStorage.se
 const mbParts=t=>{const m=String(t).match(/^(.*?)\s*\(([^)]+)\)\s*$/);if(!m)return null;const P=m[2].split(/\s*[·,\/]\s*/).filter(Boolean);return P.length>1?{head:m[1],P}:null};
 const mbBtn=(k,label)=>`<button type="button" class="pl-app pl-bc" data-mb="${esc(k)}">${label} ${mbGet(k)?'<span class="ln-t">바코드 보기</span>':'<span class="ln-t mut">등록 필요</span>'}</button>`;
 function mbHTML(t){if(!MB_RE.test(t))return `<p class="pl-app">＋ ${esc(t)}</p>`;const S=mbParts(t);
-  return S?`<p class="pl-app">＋ ${esc(S.head)}</p><div class="pl-mbs">${S.P.map(k=>mbBtn(k,esc(k))).join('')}</div>`:mbBtn(t,'＋ '+esc(t))}
+  return S?`<p class="pl-app">＋ ${esc(S.head)}</p><div class="pl-mbs">${S.P.map(k=>mbBtn(k,esc(mbName(k)))).join('')}</div>`:mbBtn(t,'＋ '+esc(t))}
+// 보여 줄 이름만 바꿈(저장 키는 시트 글 그대로라 등록한 번호 유지)
+const MB_NAME={'블루포인트':'현대오일뱅크(블루포인트)'},mbName=k=>MB_NAME[k]||k;
 // 번호를 어느 앱에서 찾는지 안내(사용자 폰 '주유소' 폴더 기준)
 const MB_APP=[[/우리동네GS|GS25/i,'우리동네GS'],[/GS&POINT/i,'에너지플러스(GS칼텍스)'],[/OK\s*캐쉬백|OK\s*cashbag/i,'OK Cashbag'],[/S-?OIL/i,'MY S-OIL'],[/블루포인트/,'HD현대오일뱅크 카앤'],[/CU/,'포켓CU']];
 const mbApp=k=>(MB_APP.find(([r])=>r.test(k))||[])[1]||'';
@@ -917,7 +919,7 @@ const mbClean=v=>String(v||'').replace(/[\s-]/g,'');
 function openBarcode(k){const box=$('rcsheet');if(!box)return;let edit=!mbGet(k);
   const draw=()=>{const n=mbGet(k),svg=n&&c128(n);
     box.innerHTML=`<div class="rc-in mb-in" role="dialog" aria-modal="true" aria-label="멤버십 바코드"><div class="rc-grab"></div>
-     <div class="rc-h"><b>${esc(k.replace(/\s*바코드\s*$/,''))}</b><span>${n&&!edit?'계산대에서 이 화면을 보여 주세요':'등록 필요 · 멤버십 앱의 바코드 번호를 넣어 주세요'}</span></div>
+     <div class="rc-h"><b>${esc(mbName(k).replace(/\s*바코드\s*$/,''))}</b><span>${n&&!edit?'계산대에서 이 화면을 보여 주세요':'등록 필요 · 멤버십 앱의 바코드 번호를 넣어 주세요'}</span></div>
      ${n&&!edit?`<div class="mb-box">${svg||'<p class="note">이 번호는 바코드로 못 그려요(영문·숫자만 돼요)</p>'}<p class="mb-num">${esc(n.replace(/(.{4})(?=.)/g,'$1 '))}</p></div>
        <div class="rc-f"><button class="btn ghost" id="mbedit" type="button">바꾸기</button><button class="btn ghost" id="mbdel" type="button">지우기</button><button class="btn" id="mbclose" type="button">닫기</button></div>`
      :`<div class="rc-note"><input id="mbin" type="text" inputmode="numeric" maxlength="40" placeholder="바코드 아래 숫자 (예: 1234 5678 9012 3456)" value="${esc(n)}" autocomplete="off"><button class="btn" id="mbsave" type="button">등록</button></div>
