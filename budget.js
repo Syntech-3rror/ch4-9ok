@@ -882,9 +882,14 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
     const sv=m?`<p class="ln-sv${ok===true?' ok':''}">${ok===true?'':ok===false?'채우면 ':''}월 약 <b>${won(m)}</b> · 연 약 ${won(m*12)} ${ok===true?'아끼는 중':ok===false?'아껴요':'아낄 수 있어요'}${grace?' · 유예가 끝나면 실적을 채워야 해요':''}</p>`:'';
     return `<li><div class="ln-h"><b>${esc(x.nm)}${!isNaN(x.cut)?` <small>−${x.cut}%p</small>`:''}</b>${x.nm==='-'?'':tag}</div>${sv}<p>${esc(x.cond)}</p>${how?`<p class="ln-how">${how}</p>`:''}${x.memo?`<p class="ln-m">${esc(x.memo)}</p>`:''}</li>`}).join('')+`</ul></section>`}).join('')
    +`<p class="note">카드 실적은 뱅샐 지출 기록과 폰 결제 알림으로 계산해요. 무이자할부, 상품권처럼 카드사·은행이 빼는 결제는 여기서 못 빼요. 정확한 값은 은행 앱의 금리특약 조회로 확인해 주세요.</p></div>`;
-  box.innerHTML=h;box.querySelectorAll('[data-mb]').forEach(b=>b.onclick=()=>openBarcode(b.dataset.mb));cardSub(CSUB)}
+  box.innerHTML=h;box.querySelectorAll('[data-mb]').forEach(b=>b.onclick=()=>openBarcode(b.dataset.mb));box.querySelectorAll('.pl-pay').forEach(a=>a.addEventListener('click',()=>spayWatch(a)));cardSub(CSUB)}
 // 사용처 추천 카드 이름 누르면 삼성페이(삼성 월렛) 앱 열기. 안드로이드만. 카드 고르기·지문 창은 공개 연결이 없어 앱 열기까지만
-const SPAY=/Android/i.test(navigator.userAgent)?'intent://launch#Intent;scheme=samsungpay;package=com.samsung.android.spay;end':'';
+// samsungpay://launch 는 action 없이 부르면 아무 화면도 안 떠요(v127~v142 문제). action=main 이어야 월렛 홈(=결제 화면)이 열림. 앱이 없으면 플레이스토어로
+const SPAY=/Android/i.test(navigator.userAgent)?'intent://launch?action=main#Intent;scheme=samsungpay;package=com.samsung.android.spay;S.browser_fallback_url='+encodeURIComponent('https://play.google.com/store/apps/details?id=com.samsung.android.spay')+';end':'';
+// 눌렀는데 1.8초 뒤에도 이 화면이 그대로면(앱이 안 열림) 그 줄 아래에 다른 여는 법을 알려 줌
+function spayWatch(a){let left=false;const off=()=>{if(document.visibilityState==='hidden')left=true};document.addEventListener('visibilitychange',off);
+  setTimeout(()=>{document.removeEventListener('visibilitychange',off);if(left)return;const li=a.closest('li');if(!li||li.querySelector('.pl-pay-miss'))return;
+    a.closest('p').insertAdjacentHTML('afterend','<p class="note pl-pay-miss">삼성페이가 안 열렸어요. 화면 맨 아래에서 위로 쓸어 올리면 바로 열려요.</p>')},1800)}
 const SPAY_SKIP=/온라인|쇼핑몰|네이버|쿠팡|배달|구독|인터넷/;
 // 사용처 멤버십 바코드: 번호는 이 기기(localStorage)에만 저장, 시트·저장소엔 안 올림. Code128로 그려서 계산대에서 바로 찍기
 const MB_RE=/바코드|멤버십|포인트/,MBK='mb.codes';

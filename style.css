@@ -794,3 +794,4 @@ details>summary::-webkit-details-marker{display:none}
 .cd-ln li .r em{padding:0;background:none}.sx-it .tag{padding:0}
 .list li .n small.st-late{padding:0;background:none;color:var(--ink)}.list li .n small.st-late::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:var(--l2);vertical-align:2px}
 .list li .n small.st-late{display:block}.list li .n small.st-late::before{content:none}
+.pl-pay-miss{margin:4px 0 0;font-size:13px}
