@@ -870,7 +870,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;
         if(c.k>1&&!s.need)return s.nneed?`${s.nlabel} ${b(s.nxt)} 씀 · ${krw(c.mon)}까지 <em>${krw(s.nneed)} 남음</em> <small>(${s.label} ✓)</small>`:`${s.nlabel} ${b(s.nxt)} 씀 · <em class="ok">✓ ${krw(c.mon)} 채움</em>`;
         return s.need?`${s.label} ${b(s.cur)} 씀 · ${krw(c.mon)}까지 <em${cs===U?' class="hot"':''}>${krw(s.need)} 남음</em>`:`${s.label} ${b(s.cur)} 씀 · <em class="ok">✓ ${krw(c.mon)} 채움</em>`})();
       const pay=SPAY&&!SPAY_SKIP.test(x.g+' '+x.place);
-      return `<li><div class="pl-h"><b>${esc(x.place)}</b>${why}${nw}</div><p class="pl-use">${pay?`<a class="pl-pay" href="${SPAY}" aria-label="삼성페이 열기">`:''}${x.now?`${esc(cardShort(U.c.name))} <small>${krw(U.u.need)} 채울 때까지, 그다음은 ${esc(use)}</small>`:esc(use)}${pay?' <span class="pl-pay-i">삼성페이 ›</span></a>':''}</p>${lft?`<p class="pl-left">${lft}</p>`:''}${x.app?(MB_RE.test(x.app)?`<button type="button" class="pl-app pl-bc" data-mb="${esc(x.app)}">＋ ${esc(x.app)} ${mbGet(x.app)?'<span class="ln-t">바코드 보기</span>':'<span class="ln-t mut">등록 필요</span>'}</button>`:`<p class="pl-app">＋ ${esc(x.app)}</p>`):''}${x.why?`<p class="ln-m">${esc(x.why)}</p>`:''}</li>`}).join('')+`</ul></details>`).join('')
+      return `<li><div class="pl-h"><b>${esc(x.place)}</b>${why}${nw}</div><p class="pl-use">${pay?`<a class="pl-pay" href="${SPAY}" aria-label="삼성페이 열기">`:''}${x.now?`${esc(cardShort(U.c.name))} <small>${krw(U.u.need)} 채울 때까지, 그다음은 ${esc(use)}</small>`:esc(use)}${pay?' <span class="pl-pay-i">삼성페이 ›</span></a>':''}</p>${lft?`<p class="pl-left">${lft}</p>`:''}${x.app?mbHTML(x.app):''}${x.why?`<p class="ln-m">${esc(x.why)}</p>`:''}</li>`}).join('')+`</ul></details>`).join('')
      +(placeNote?`<p class="note">${esc(placeNote)}</p>`:'')}
   h+='</div>';
   // ④ 대출별 우대금리 조건
@@ -894,8 +894,18 @@ const SPAY_SKIP=/온라인|쇼핑몰|네이버|쿠팡|배달|구독|인터넷/;
 // 사용처 멤버십 바코드: 번호는 이 기기(localStorage)에만 저장, 시트·저장소엔 안 올림. Code128로 그려서 계산대에서 바로 찍기
 const MB_RE=/바코드|멤버십|포인트/,MBK='mb.codes';
 const mbAll=()=>{try{return JSON.parse(localStorage.getItem(MBK)||'{}')}catch(e){return {}}};
-const mbGet=k=>mbAll()[k]||'';
-function mbSet(k,v){const A=mbAll();if(v)A[k]=v;else delete A[k];localStorage.setItem(MBK,JSON.stringify(A))}
+// 저장된 키 찾기: 똑같은 이름이 없으면 그 이름이 들어간 키(예: 'GS&POINT' ↔ GS25 줄의 '우리동네GS 앱 GS&POINT 바코드')를 같이 씀
+const mbKey=k=>{const A=mbAll();if(A[k])return k;return k.length>=4&&Object.keys(A).find(x=>x.includes(k))||k};
+const mbGet=k=>mbAll()[mbKey(k)]||'';
+function mbSet(k,v){const A=mbAll(),r=mbKey(k);if(v)A[r]=v;else delete A[r];localStorage.setItem(MBK,JSON.stringify(A))}
+// 앱 칸이 '주유소 멤버십(GS&POINT·OK캐쉬백·…)'처럼 괄호 안에 여러 개면 멤버십마다 따로 등록·보기
+const mbParts=t=>{const m=String(t).match(/^(.*?)\s*\(([^)]+)\)\s*$/);if(!m)return null;const P=m[2].split(/\s*[·,\/]\s*/).filter(Boolean);return P.length>1?{head:m[1],P}:null};
+const mbBtn=(k,label)=>`<button type="button" class="pl-app pl-bc" data-mb="${esc(k)}">${label} ${mbGet(k)?'<span class="ln-t">바코드 보기</span>':'<span class="ln-t mut">등록 필요</span>'}</button>`;
+function mbHTML(t){if(!MB_RE.test(t))return `<p class="pl-app">＋ ${esc(t)}</p>`;const S=mbParts(t);
+  return S?`<p class="pl-app">＋ ${esc(S.head)}</p><div class="pl-mbs">${S.P.map(k=>mbBtn(k,esc(k))).join('')}</div>`:mbBtn(t,'＋ '+esc(t))}
+// 번호를 어느 앱에서 찾는지 안내(사용자 폰 '주유소' 폴더 기준)
+const MB_APP=[[/GS&POINT/i,'에너지플러스·우리동네GS'],[/OK\s*캐쉬백|OK\s*cashbag/i,'OK Cashbag'],[/S-?OIL/i,'MY S-OIL'],[/블루포인트/,'HD현대오일뱅크 카앤'],[/CU/,'포켓CU']];
+const mbApp=k=>(MB_APP.find(([r])=>r.test(k))||[])[1]||'';
 const C128='212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
 // 숫자만이고 짝수 자리면 C(두 자리씩, 짧게), 아니면 B. 숫자 홀수 자리는 B로 첫 글자 → C로 나머지
 function c128(t){let v=[];const dig=/^\d+$/.test(t);
@@ -912,7 +922,7 @@ function openBarcode(k){const box=$('rcsheet');if(!box)return;let edit=!mbGet(k)
      ${n&&!edit?`<div class="mb-box">${svg||'<p class="note">이 번호는 바코드로 못 그려요(영문·숫자만 돼요)</p>'}<p class="mb-num">${esc(n.replace(/(.{4})(?=.)/g,'$1 '))}</p></div>
        <div class="rc-f"><button class="btn ghost" id="mbedit" type="button">바꾸기</button><button class="btn ghost" id="mbdel" type="button">지우기</button><button class="btn" id="mbclose" type="button">닫기</button></div>`
      :`<div class="rc-note"><input id="mbin" type="text" inputmode="numeric" maxlength="40" placeholder="바코드 아래 숫자 (예: 1234 5678 9012 3456)" value="${esc(n)}" autocomplete="off"><button class="btn" id="mbsave" type="button">등록</button></div>
-       <p class="note mb-tip">번호는 이 폰에만 저장돼요. 앱의 바코드 화면 아래 숫자를 그대로 넣으면 돼요.</p>
+       <p class="note mb-tip">번호는 이 폰에만 저장돼요. ${mbApp(k)?esc(mbApp(k))+' 앱의 ':'앱의 '}바코드 화면 아래 숫자를 그대로 넣으면 돼요.</p>
        <div class="rc-f">${n?'<button class="btn ghost" id="mbcancel" type="button">취소</button>':''}<button class="btn ghost" id="mbclose" type="button">닫기</button></div>`}</div>`;
     const q=id=>box.querySelector('#'+id);
     q('mbclose').onclick=close;
