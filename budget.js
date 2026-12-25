@@ -782,13 +782,14 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
   if(M3.length)for(const r of all){if(r.date<M3[0].s||r.date>M3[M3.length-1].e)continue;const a=CA.get(r),x=(a&&a.over&&R.find(x=>x.kw.some(k=>/^넘침:/.test(k)&&a.from.name.includes(k.slice(3).trim()))))||R.find(x=>x.kw.length&&x.kw.some(k=>!/^넘침:/.test(k)&&kwHit(k,r)));if(x)x.avg+=r.amt/M3.length}
   // ① 카드 쓰는 순서: 급한 카드부터 = 남은 실적 ÷ 남은 기간(하루에 써야 할 돈)이 큰 순.
   // 이번 달 안에 채워야 하는 카드(월 실적)는 이달 말까지, 2달 합산 카드(BLISS = IBK 금리)는 이번 기간을 채웠으면 다음 기간 끝(다음 달 말)까지로 나눔.
-  // 실적 조건 없는 카드(쿠팡 와우처럼 쓸 곳이 정해진 카드) → 아직 없는 카드 → 다 채운 카드(✓) → 해지 카드 순으로 아래
+  // 월 한도가 남은 카드(Ed2) → 쓸 곳만 정해진 카드(쿠팡 와우·ZERO처럼 채울 금액이 없는 카드) → 한도까지 쓴 카드 → 아직 없는 카드 → 다 채운 카드(✓) → 해지 카드 순으로 아래
   const done=({c,s})=>!!c.mon&&!c.none&&!c.closing&&!s.need&&!(c.k>1&&s.nneed);
   const nxD=mEnd(now,1).getDate();
   const urg=({c,s})=>{if(!c.mon||c.none||c.closing)return null;if(s.need)return {need:s.need,days:left,end:mEnd(now,0)};if(c.k>1&&s.nneed)return {need:s.nneed,days:left+nxD,end:mEnd(now,1)};return null};
   S.forEach(x=>{x.u=urg(x);if(x.u)x.u.day=x.u.need/x.u.days});
   const rank=x=>x.c.closing?4:done(x)?3:x.c.none?2:x.u?0:1;
-  const pr=S.slice().sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?b.u.day-a.u.day:0)||a.c.pri-b.c.pri);
+  const fixOrd=({c,s})=>!(c.cap>0)?1:s.thisM<c.cap?0:2;
+  const pr=S.slice().sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?b.u.day-a.u.day:0)||(rank(a)===1?fixOrd(a)-fixOrd(b):0)||a.c.pri-b.c.pri);
   const dayW=v=>{v=Math.round(v);return v>=9950?(v/1e4).toFixed(1).replace(/\.0$/,'')+'만':(Math.round(v/100)*100).toLocaleString('ko-KR')+'원'};
   const md=d=>`${d.getMonth()+1}/${d.getDate()}`,nmS=c=>esc(c.name.replace(/\s*\(.*?\)/,''));
   const act=pr.filter(x=>rank(x)===0),fix=pr.filter(x=>rank(x)===1);
