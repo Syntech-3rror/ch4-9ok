@@ -52,13 +52,13 @@ window.renderHome=()=>{
   go('h-hold','hold');go('h-qw','strat','qw');go('h-sig','now');go('h-dca','now');
   $('h-spend').hidden=!nc&&!!B;
   if(nc||!B){Fig.put($('h-ring'));Fig.put($('h-due'));return}
-  // 퍼센트로 말하는 것(이번 달 예산·은퇴·목표)을 고리 하나로. 누르면 풀려서 막대가 됨
-  const r=B.budget>0?B.spent/B.budget:B.fb&&B.spent>0?1:0,over=B.fb&&B.budget<=0||r>1,pt=p=>`${p>0&&p<1?p.toFixed(1):Math.round(p)}%`,btn=(h,t)=>`<p><a class="btn ghost" href="#${h}">${t} ›</a></p>`;
-  const R=[{c:over?'var(--up)':'var(--q)',v:1,p:r*100,k:'budget',n:'이번 달 예산',ls:`${K(B.spent)} / ${K(Math.max(0,B.budget))}`,s:`${K(B.spent)} / ${K(Math.max(0,B.budget))}`,t:B.budget>0?pt(r*100):'예산 없음',
-    d:`<p>${B.fb&&B.budget<=0?`고정비를 빼면 남는 돈이 없어요(${K(B.budget)}).`:B.budget?`${B.days}일 남았어요. ${B.spent>B.budget?`예산보다 <b>${K(B.spent-B.budget)}</b> 더 썼어요.`:`하루 <b>${K((B.budget-B.spent)/Math.max(1,B.days))}</b>까지 쓸 수 있어요.`}`:'시트 예산 탭을 채우면 비교해요.'} (${B.P.label})</p>${btn('budget','가계부로')}`}];
-  const RT=window.retireFig&&retireFig();if(RT)R.push({c:'var(--l2)',v:1,k:'retire',n:'은퇴 목표',s:RT.s,p:RT.p,t:pt(RT.p),d:RT.d+btn('assets','자산 탭으로')});
+  // 퍼센트로 말하는 것(이번 달 예산·은퇴·목표)을 고리 하나로
+  const r=B.budget>0?B.spent/B.budget:B.fb&&B.spent>0?1:0,over=B.fb&&B.budget<=0||r>1,pt=p=>`${p>0&&p<1?p.toFixed(1):Math.round(p)}%`,to=h=>()=>{location.hash=h};
+  const R=[{c:over?'var(--up)':'var(--q)',v:1,p:r*100,k:'budget',n:'이번 달 예산',s:`${K(B.spent)} / ${K(Math.max(0,B.budget))}`,t:B.budget>0?pt(r*100):'예산 없음',
+    d:`<p>${B.fb&&B.budget<=0?`고정비를 빼면 남는 돈이 없어요(${K(B.budget)}).`:B.budget?`${B.days}일 남았어요. ${B.spent>B.budget?`예산보다 <b>${K(B.spent-B.budget)}</b> 더 썼어요.`:`하루 <b>${K((B.budget-B.spent)/Math.max(1,B.days))}</b>까지 쓸 수 있어요.`}`:'시트 예산 탭을 채우면 비교해요.'} (${B.P.label})</p>`,tap:to('budget')}];
+  const RT=window.retireFig&&retireFig();if(RT)R.push({c:'var(--l2)',v:1,k:'retire',n:'은퇴 목표',s:RT.s,p:RT.p,t:pt(RT.p),d:RT.d,tap:to('assets')});
   const GC=['var(--g1)','var(--l3)','var(--g2)','var(--g3)'];
-  B.goals.filter(g=>!/은퇴|금융자산/.test(g.name)).forEach((g,i)=>R.push({c:GC[i%4],v:1,k:'g:'+i+g.name,n:esc(g.name),s:`${M(g.cu)} → ${M(g.go)}`,p:g.p*100,t:pt(g.p*100),d:`<p>${g.p>=1?'다 왔어요.':`앞으로 <b>${M(Math.abs(g.go-g.cu))}</b> 남았어요.`}${g.due?` 기한 ${esc(String(g.due).slice(0,10))}.`:''}</p>${btn('assets','자산 탭으로')}`}));
+  B.goals.filter(g=>!/은퇴|금융자산/.test(g.name)).forEach((g,i)=>R.push({c:GC[i%4],v:1,k:'g:'+i+g.name,n:esc(g.name),s:`${M(g.cu)} → ${M(g.go)}`,p:g.p*100,t:pt(g.p*100),d:`<p>${g.p>=1?'다 왔어요.':`앞으로 <b>${M(Math.abs(g.go-g.cu))}</b> 남았어요.`}${g.due?` 기한 ${esc(String(g.due).slice(0,10))}.`:''}</p>`,tap:to('assets')}));
   Fig.put($('h-ring'),'home',{fig:'rings',items:R});
   const hint=[RT?'':"시트 '목표' 탭에 이름에 '은퇴'가 들어간 줄을 넣으면 은퇴 목표도 보여요.",B.goals.length?'':"시트 '목표' 탭을 채우면 목표도 고리로 보여요."].filter(Boolean).pop();if(hint)$('h-ring').insertAdjacentHTML('beforeend',`<p class="note">${hint}</p>`);
   if(B.nw)set('h-nw',M(B.nw.val),`${esc(String(B.nw.last[0]).slice(0,10))} 기록${B.nw.diff!=null?` · 직전 대비 ${B.nw.diff>=0?'+':''}${M(B.nw.diff)}`:''}`);
@@ -96,11 +96,11 @@ window.renderHold=()=>{
   window.renderStk&&renderStk(); // 가계부 탭 '지금 주식 잔액'도 같은 값으로
   const H=window.holdings&&holdings(),K=window.fmtKRW;if(!H||!H.items.length)return;
   const q=window.MARKET?.quotes||{};
-  const PC=['var(--q)','#2b72d8','#f0803c','#17b592','#eda90f','#ec86b4','var(--l3)','#a34d2a','#4aa8c9','#7d8a2e'],md=s=>esc(String(s||'').slice(5).replace('-','/')),L=H.items.slice().sort((a,b)=>b.v-a.v),mx=Math.max(...L.map(x=>x.v),1);
+  const PC=['var(--q)','#2b72d8','#f0803c','#17b592','#eda90f','#ec86b4','var(--l3)','#a34d2a','#4aa8c9','#7d8a2e'],md=s=>esc(String(s||'').slice(5).replace('-','/')),L=H.items.slice().sort((a,b)=>b.v-a.v);
   const its=L.map((x,i)=>{const coin=COINRE.test(x.sym),cash=x.sym==='CASH',src=cash?(x.src==='뱅샐'?`뱅샐 ${md(x.base)} 기록`:''):x.live?(x.src==='시트'?'시트 수량 × 시세':`${x.src} ${md(x.base)} 기준 수량 × 시세`):'시트 평가액';
     const has=!isNaN(x.cost)&&x.cost&&!cash,g=x.v-x.cost;
-    return {c:cash?'var(--g3)':PC[i%PC.length],v:Math.max(0,x.v),k:i+x.acct+'|'+x.name,ln:esc(x.name),n:esc(x.name),s:`${esc(x.acct)}${has?` · <span class="${pcls(g)}">${g>=0?'+':'−'}${K(Math.abs(g))} (${pc(x.v/x.cost-1)})</span>`:''}`,t:K(x.v),u:`비중 ${!(H.total>0)?'–':x.v/H.total<.005?'1% 미만':Math.round(x.v/H.total*100)+'%'}`,p:x.v/mx*100,
-     d:`${has?`<p>산 돈 <b>${K(x.cost)}</b> → 지금 <b>${K(x.v)}</b></p>`:''}${x.live?`<p>${+x.qty.toFixed(coin?6:4)}${coin?'':'주'}${x.avg>0?` · 평단 ${K(x.avg)}`:''} · 지금 ${K(x.px)}</p>`:''}<p>${[src,x.auto?`그 뒤 모으기 ${x.auto}회(${K(x.autoSum)}) 더함`:''].filter(Boolean).join(' · ')||'현금'}</p>`}});
+    return {c:cash?'var(--g3)':PC[i%PC.length],v:Math.max(0,x.v),k:i+x.acct+'|'+x.name,n:esc(x.name),s:`${esc(x.acct)}${has?` · <span class="${pcls(g)}">${g>=0?'+':'−'}${K(Math.abs(g))} (${pc(x.v/x.cost-1)})</span>`:''}`,t:K(x.v),u:`비중 ${!(H.total>0)?'–':x.v/H.total<.005?'1% 미만':Math.round(x.v/H.total*100)+'%'}`,
+     d:`${x.live?`<p>${+x.qty.toFixed(coin?6:4)}${coin?'':'주'}${x.avg>0?` · 평단 ${K(x.avg)}`:''} · 지금 ${K(x.px)}</p>`:''}<p>${[has?`산 돈 ${K(x.cost)}`:'',src,x.auto?`그 뒤 모으기 ${x.auto}회(${K(x.autoSum)}) 더함`:''].filter(Boolean).join(' · ')||'현금'}</p>`}});
   Fig.put($('hold'),'hold',{hd:['평가액 합계',uh(K(H.total))],nt:`${H.cost?`산 돈 ${K(H.cost)} 대비 <b class="${pcls(H.costV/H.cost-1)}">${pc(H.costV/H.cost-1)}</b>`:''}${H.fx?` · 환율 ${H.fx.toFixed(0)}원`:''}`,fig:'donut',mid:[`${L.length}종목`,K(H.total)],items:its});
   $('hold').insertAdjacentHTML('beforeend',`
   <p class="note">증권사 로그인 없이 공개 시세로 계산해요: 수량 × 종가(매일 아침 7시 야후) × 환율, BTC는 앱을 열 때 업비트 공개 시세. 수량·산 돈은 '보유 기록'(토스 API는 정확한 수량, 뱅샐 메일은 평가금액 ÷ 그날 시세, 최신 ${esc(H.snap||'없음')})에서 가져오고, '보유' 탭에 기준일과 수량을 적은 줄이 더 최근이면 그걸 써요. 기준일 뒤 '주식모으기' 회차는 자동으로 더해요. 지원: ${Object.keys(q).filter(k=>k!=='KRW=X').map(k=>k.replace('-USD','')).join(', ')}</p>`);
