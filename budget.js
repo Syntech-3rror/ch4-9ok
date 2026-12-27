@@ -1490,7 +1490,8 @@ async function verUpdate(){const b=document.getElementById('ver-up');b.disabled=
   // 새 버전 설치가 끝난 뒤에 새로 고침(먼저 새로 고치면 옛 버전이 그대로 남을 때가 있음). 설치할 게 없거나 15초가 넘으면 캐시를 비우고 새로 고침
   try{const r=await navigator.serviceWorker.getRegistration();let ok=false;
     if(r){const was=r.active;await r.update();const w=r.installing||r.waiting;
-      ok=w?await new Promise(res=>{const f=()=>{if(w.state==='activated')res(true);if(w.state==='redundant')res(false)};w.addEventListener('statechange',f);f();setTimeout(()=>res(false),15000)}):r.active!==was}
+      ok=w?await new Promise(res=>{const f=()=>{if(w.state==='activated')res(true);if(w.state==='redundant')res(false)};w.addEventListener('statechange',f);f();setTimeout(()=>res(false),15000)}):r.active!==was;
+      if(w&&!ok){b.disabled=false;b.textContent='새 버전 업데이트';document.getElementById('ver-msg').textContent='새 버전을 다 받지 못했어요. 잠시 뒤 다시 눌러 주세요.';return}}
     if(!ok){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(e){}
   location.reload()}
 if(document.getElementById('ver-up'))document.getElementById('ver-up').onclick=verTap;

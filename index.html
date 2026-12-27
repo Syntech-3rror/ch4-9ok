@@ -241,7 +241,6 @@
  <a href="#invest" data-tab="invest"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg>투자</a>
  <a href="#assets" data-tab="assets"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7V5.5A1.5 1.5 0 0 0 15.5 4H5a2 2 0 0 0-2 2"/><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M21 11.5h-4a2 2 0 0 0 0 4h4"/></svg><span>자산</span></a>
 </nav>
-<script src="fig.js"></script>
 <script src="strategy.js"></script>
 <script src="budget.js"></script>
 <script src="home.js"></script>
@@ -255,15 +254,18 @@ const show=t=>{for(const k in T){document.getElementById('tab-'+k).hidden=k!==t;
   if(t==='budget'||t==='analysis'||t==='assets')window.openBudget&&openBudget();if(t==='invest')window.drawStrategy&&drawStrategy();if(t==='home')window.renderHome&&renderHome();if(t==='settings')window.openSettings&&openSettings();if(t==='spend')window.openSpend&&openSpend();if(t==='card')window.openCardTab&&openCardTab();};
 const fromHash=()=>{const h=location.hash.slice(1).split('?')[0];show(T[h]?h:(h==='strategy'?'invest':'home'))};
 addEventListener('hashchange',fromHash);fromHash();
-// 새 버전 자동 적용: 앱을 다시 볼 때마다 새 버전이 있는지 확인하고, 새 버전이 자리 잡으면 화면을 한 번 새로 고침
-if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let reloaded=false;
-  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{const up=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()});setInterval(up,30*60e3)});
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||reloaded)return;reloaded=true;if(document.querySelector('#rcsheet:not([hidden]),input:focus,textarea:focus'))return;location.reload()})}
 // 고정 바 위치: 실제 헤더·하위 탭 높이를 재서 CSS 변수로(글꼴·안전 영역이 달라도 안 잘리게)
 const root=document.documentElement,hdr=document.querySelector('.top');
 const fit=()=>{root.style.setProperty('--hdr',hdr.offsetHeight+'px');const sn=[...document.querySelectorAll('.subnav')].find(x=>x.offsetParent);if(sn)root.style.setProperty('--subh',sn.offsetHeight+'px')};
 fit();addEventListener('resize',fit);addEventListener('hashchange',()=>requestAnimationFrame(fit));if(window.ResizeObserver){const ro=new ResizeObserver(fit);ro.observe(hdr);document.querySelectorAll('.subnav').forEach(x=>ro.observe(x))}
 }
+</script>
+<script>
+// 위 화면 코드가 오류로 멈춰도 업데이트는 되도록 따로 둠
+// 새 버전 자동 적용: 앱을 다시 볼 때마다 새 버전이 있는지 확인하고, 새 버전이 자리 잡으면 화면을 한 번 새로 고침
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{const up=()=>r.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()});setInterval(up,30*60e3)});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||reloaded)return;reloaded=true;if(document.querySelector('#rcsheet:not([hidden]),input:focus,textarea:focus'))return;location.reload()})}
 </script>
 </body>
 </html>
