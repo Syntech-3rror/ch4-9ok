@@ -357,7 +357,8 @@ nav.bottom a{min-height:48px}nav.bottom a span{font-size:11.5px}
 .warn{color:var(--warn);font-weight:700}
 /* 내역 메모 */
 .rc-note{display:flex;gap:8px;margin-top:12px}
-.rc-note input{flex:1;min-width:0;font:inherit;font-size:15px;padding:11px 12px;border-radius:12px;border:0;background:var(--fill);color:var(--ink)}
+.rc-note textarea{resize:none;overflow:hidden;white-space:nowrap;line-height:1.35;height:calc(1.35em + 22px);box-sizing:border-box}
+.rc-note :is(input,textarea){flex:1;min-width:0;font:inherit;font-size:15px;padding:11px 12px;border-radius:12px;border:0;background:var(--fill);color:var(--ink)}
 .sl-note{display:block;color:var(--mut);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .an-svg text.an-tot{fill:var(--ink);font-weight:700;font-size:11px}.an-svg text.an-tot.sm{font-size:8.5px}
 
@@ -812,3 +813,15 @@ button.cu-r::after,.cu-mh::after{content:"›";color:var(--q);font-size:20px;fon
 .cu-mh{display:flex;align-items:center;gap:8px;width:100%;height:64px;padding:0;border:0;border-radius:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.cu-mh:active{background:var(--press)}.cu-mh span{flex:1}.cu-mh b{display:block;font-size:16.5px;line-height:1.3}.cu-mh small{display:block;font-size:13px;color:var(--mut)}
 .pl-x{grid-column:2/-1;margin:0}.pl-x .ln-m,.pl-x.ln-m{margin:0;font-size:13px;line-height:1.45;color:var(--mut)}.pl-x .pl-h{min-height:44px}.pl-x .pl-h b{font-size:15px;font-weight:600}.pl-x .pl-bc{margin:0;min-height:44px}
 .pl-pay{display:inline-flex;align-items:center;min-height:44px;margin:4px 0;padding:0 13px;border-radius:12px;font-size:14px;font-weight:600;text-decoration:none}
+
+/* ── 하단바(시안 1안, 사용자 12/27): 고른 탭 뒤에서 초록 카드가 올라와 옆으로 미끄러짐. --at = 고른 탭 번호(index.html show) ── */
+nav.bottom{--np:max(8px,calc((100vw - 464px)/2));--nd:.42s;--nsp:cubic-bezier(.3,1.45,.5,1);display:grid;grid-template-columns:repeat(5,1fr);gap:0;justify-content:stretch;padding:6px var(--np) calc(6px + env(safe-area-inset-bottom));background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+nav.bottom a{grid-row:1;max-width:none;height:58px;min-height:58px;padding:0;align-content:center;line-height:1.35;border-radius:13px;transition:color .2s,transform var(--nd) var(--nsp)}
+nav.bottom a[aria-current=page]{background:none;color:var(--onq);transform:translateY(-8px)}nav.bottom a[aria-current=page] svg.ic{color:inherit}
+nav.bottom .in{position:absolute;left:var(--np);top:6px;width:calc((100% - 2*var(--np))/5);height:58px;padding:0 5px;box-sizing:border-box;isolation:isolate;pointer-events:none;transform:translateX(calc(100%*var(--at,0)));transition:transform var(--nd) var(--nsp),opacity .2s}
+nav.bottom.off .in{opacity:0}
+nav.bottom .in b{position:relative;display:block;height:62px;margin-top:-10px;border-radius:12px;background:var(--q);box-shadow:var(--sh)}
+nav.bottom .in b::before,nav.bottom .in b::after{content:"";position:absolute;z-index:-1;height:30px;border-radius:12px}
+nav.bottom .in b::before{left:5px;right:5px;top:-4px;background:color-mix(in srgb,var(--q) 62%,var(--bg))}
+nav.bottom .in b::after{z-index:-2;left:10px;right:10px;top:-8px;background:color-mix(in srgb,var(--q) 34%,var(--bg))}
+@media (prefers-reduced-motion:reduce){nav.bottom :is(a,.in){transition:none}}
