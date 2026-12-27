@@ -332,11 +332,12 @@ function run(){
   const st=$('st').value||'2010-03',amt=Math.max(1,+$('amt').value||100),tx=$('tax').checked,cyc=$('cyc').value==='m'?'m':'d';
   try{localStorage.setItem('bt',JSON.stringify({st,amt,tx,cyc}))}catch(e){}
   res=backtest(st,amt,tx,cyc);const dayTxt=r=>r.day?`매 거래일 종가에 하루 ${(r.each*1e4).toLocaleString('ko-KR',{maximumFractionDigits:0})}원씩(월 ${amt.toLocaleString('ko-KR')}만원×12÷252)`:`매달 첫 거래일 종가에 ${amt.toLocaleString('ko-KR')}만원씩`;const r=res;const diff=r.S/r.B-1;const y=st.slice(0,4);
-  $('hd').textContent=`${y}년 ${+st.slice(5)}월부터 ${r.day?'매일':'매달'} 적립했다면 이평선 전략이 QQQ만 산 것보다 ${diff>=0?Math.round(diff*100)+'% 더':Math.round(-diff*100)+'% 덜'} 불었어요`;
-  const F=[['key','전략으로 전액 적립',won(r.S),`원금 대비 ${(r.S/r.inv).toFixed(1)}배`],
-   ['','QQQ만 적립',won(r.B),`원금 대비 ${(r.B/r.inv).toFixed(1)}배`],
-   ['','넣은 원금',won(r.inv),r.day?`${(r.buys.Q+r.buys.L2+r.buys.L3).toLocaleString('ko-KR')}거래일 · 하루 ${(r.each*1e4).toLocaleString('ko-KR',{maximumFractionDigits:0})}원`:`${r.months}개월`],
-   ['','연환산 수익률(IRR)',`${(r.irrS*100).toFixed(1)}%`,`QQQ만 ${(r.irrB*100).toFixed(1)}%`],
+  const top=Math.max(r.S,r.B,r.inv),X=v=>`원금의 ${(v/r.inv).toFixed(1)}배`,one=v=>v>=1e4?(v/1e4).toFixed(1)+'억':Math.round(v).toLocaleString('ko-KR')+'만';
+  Fig.put($('btfig'),'bt',{hd:['QQQ만 샀을 때보다',`${Math.abs(Math.round(diff*100))}% ${diff>=0?'더':'덜'} 불었어요`,true],nt:`${y}년 ${+st.slice(5)}월부터 ${r.day?'매일':'매달'}, 월 <b>${amt.toLocaleString('ko-KR')}만원</b>씩 적립${tx?' · 양도세 반영':''}`,fig:'cols',items:[
+    {c:'light-dark(#c3cad1,#46505b)',v:r.inv,n:'넣은 원금',s:r.day?`${(r.buys.Q+r.buys.L2+r.buys.L3).toLocaleString('ko-KR')}거래일 · 하루 ${(r.each*1e4).toLocaleString('ko-KR',{maximumFractionDigits:0})}원`:`${r.months}개월`,t:won(r.inv),lt:one(r.inv),p:r.inv/top*100},
+    {c:'var(--ink)',v:r.B,n:'QQQ만',s:`최대 하락 ${pct0(r.mddB)}`,t:won(r.B),lt:one(r.B),u:X(r.B),p:r.B/top*100,d:`<p>연환산 수익률(IRR) <b>${(r.irrB*100).toFixed(1)}%</b>, 가장 크게 떨어졌을 때 <b>${pct0(r.mddB)}</b>.</p>`},
+    {c:'var(--q)',v:r.S,n:'이평선 전략',s:`최대 하락 ${pct0(r.mddS)}`,t:won(r.S),lt:one(r.S),u:X(r.S),p:r.S/top*100,d:`<p>연환산 수익률(IRR) <b>${(r.irrS*100).toFixed(1)}%</b>, 가장 크게 떨어졌을 때 <b>${pct0(r.mddS)}</b>(${r.mddSd.slice(0,7)}).</p>`}]});
+  const F=[['','연환산 수익률(IRR)',`${(r.irrS*100).toFixed(1)}%`,`QQQ만 ${(r.irrB*100).toFixed(1)}%`],
    ['','계좌 최대 하락',pct0(r.mddS),`QQQ만 ${pct0(r.mddB)} · ${r.mddSd.slice(0,7)}`]];
   if(tx)F.push(['','낸 양도세(추정)',won(r.taxPaid),'스위칭 때 22%, 연 250만 공제']);
   $('figs').innerHTML=F.map(f=>`<div class="fig ${f[0]}"><span>${f[1]}</span><b>${String(f[2]).replace(/(\d)(억|만|원)/g,'$1<em class="u">$2</em>')}</b><small>${f[3]}</small></div>`).join('');
@@ -382,12 +383,35 @@ function strategies(){
   return L;
 }
 let SEL=localStorage.getItem('strat.sel')||'ma';
+let PICK=false; // 전략 화면: true면 그래프 목록, false면 고른 전략의 큰 그래프
+// 목록의 작은 그래프: 최근 흐름만(눈금 없음). 가격 전략은 가격·이평선, Z-Score 전략은 값과 매수 기준선
+function spark(id){const th=(a,n)=>{const k=Math.max(1,Math.ceil(a.length/n));return a.filter((_,i)=>i%k===0||i===a.length-1)};let L=[],base=null;
+  if(id==='ma'){const r=th(D.rows.slice(-756),90);L=[[r.map(x=>x[2]),'var(--l2)',1.3],[r.map(x=>x[3]),'var(--l3)',1.3],[r.map(x=>x[1]),'var(--q)',2]]}
+  else if(id==='qw'){const r=th(D.qldw.series,90);L=[[r.map(x=>x[2]),'var(--l2)',1.3],[r.map(x=>x[3]),'var(--l3)',1.3],[r.map(x=>x[1]),'var(--q)',2]]}
+  else if(id==='SPY'||id==='QQQ'){const r=th(D.dips[id].series,90);L=[[r.map(x=>x[2]),'var(--l2)',1.3],[r.map(x=>x[1]),'var(--q)',2]]}
+  else if(id==='btc'){L=[[th(D.mvrv.series,90).map(x=>x[3]),'var(--ink)',2]];base=0}
+  else{const H=id==='zs'?strategies().find(s=>s.id==='zs'):null,o=id==='qz'?D.qz:zsObj(H?H.pos.split(' ')[0]:'QQQ'),t=o&&o.tail;if(!Array.isArray(t)||t.length<2)return '';L=[[th(t,90),'var(--ink)',2]];if(o.p_low)base=o.p_low}
+  const v=L.flatMap(l=>l[0]).filter(x=>x!=null&&!isNaN(x));if(base!=null)v.push(base);const lo=Math.min(...v),hi=Math.max(...v),y=x=>(43-(x-lo)/((hi-lo)||1)*40).toFixed(1);
+  return `<svg viewBox="0 0 92 46" aria-hidden="true">${base!=null?`<path d="M0 ${y(base)}H92" stroke="var(--q)" stroke-dasharray="3 3"/>`:''}${L.map(([a,c,w])=>`<path d="${a.map((x,i)=>x==null||isNaN(x)?'':(i&&a[i-1]!=null?'L':'M')+(i*92/(a.length-1)).toFixed(1)+' '+y(x)).join('')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"/>`).join('')}</svg>`}
+function renderPick(L){const s=L.find(x=>x.id===SEL)||L[0];
+  $('shead').innerHTML=Fig.head('지금 보는 전략',`<span class="long">${s.name}</span>`)+`<p class="note cu-nt"><span class="dot" style="--c:var(${s.cls})">${s.pos}</span></p>`;
+  $('spick').innerHTML=L.map(x=>`<button type="button" class="fr" data-id="${x.id}" aria-current="${x.id===SEL}"><span class="fr-a"><b>${x.name}</b><small><span class="dot" style="--c:var(${x.cls})">${x.pos}</span></small></span><span class="spk">${spark(x.id)}</span></button>`).join('');
+  const b=$('shead').querySelector('.fg-ic');b.innerHTML=Fig.icon(PICK);b.setAttribute('aria-expanded',PICK);b.setAttribute('aria-label',PICK?'그래프로 돌아가기':'다른 전략 고르기');b.onclick=()=>pick(!PICK);
+  $('spick').querySelectorAll('.fr').forEach(r=>r.onclick=()=>pick(false,r.dataset.id));$('spick').hidden=!PICK}
+// 큰 그래프 <-> 목록의 작은 그래프: 같은 그래프가 자리로 줄어들고, 고른 것은 그 자리에서 커짐
+function pick(o,id){const big=()=>[...document.querySelectorAll('#p-'+SEL+' .chart')].find(c=>c.clientWidth&&c.clientHeight>40),rect=e=>e&&e.getBoundingClientRect(),sp=()=>$('spick').querySelector(`[data-id="${SEL}"] .spk`),O={duration:420,easing:'cubic-bezier(.22,.8,.3,1)'};
+  const fly=(e,a)=>{if(!e||!a||Fig.still())return;const b=rect(e);if(!b.width||!b.height)return;e.style.transformOrigin='0 0';e.animate([{transform:`translate(${a.left-b.left}px,${a.top-b.top}px) scale(${a.width/b.width},${a.height/b.height})`,opacity:.35},{transform:'none',opacity:1}],O)};
+  if(id){SEL=id;localStorage.setItem('strat.sel',id)}const from=o?rect(big()):rect(sp());PICK=o;renderTable();showSel(false);
+  if(!o&&scrollY>0)scrollTo(0,0);fly(o?sp():big(),from)}
 function renderTable(){
   const L=strategies();if(!L.find(s=>s.id===SEL))SEL='ma';const P=buyPlan(),amt=id=>{const m=P.L.filter(x=>x.id===id||(id==='SPY'||id==='QQQ')&&x.id==='dip');return m.length?`<b>${m.map(x=>x.sym+' '+manTxt(x.man)).join('<br>')}</b>`:'<small>없음</small>'};
-  $('stbl').innerHTML=L.map(s=>`<tr data-id="${s.id}" class="${s.id===SEL?'sel':''}"><td>${s.name}</td><td><span class="tag" style="--c:var(${s.cls})">${s.pos}</span></td><td>${amt(s.id)}</td><td><small>${s.why}</small></td></tr>`).join('');
-  $('stbl').querySelectorAll('tr').forEach(tr=>tr.onclick=()=>{SEL=tr.dataset.id;localStorage.setItem('strat.sel',SEL);renderTable();setSub('strat',true)});
-  $('ssel').innerHTML=L.map(s=>`<button class="chip" role="tab" data-id="${s.id}" aria-selected="${s.id===SEL}">${s.name}</button>`).join('');
-  $('ssel').querySelectorAll('button').forEach(b=>b.onclick=()=>{SEL=b.dataset.id;localStorage.setItem('strat.sel',SEL);renderTable();showSel(false)});
+  // 현황: 전략마다 신호 하나(초록 매수 · 노랑 일부 · 회색 대기). 누르면 내려와 전략 목록이 됨
+  const sig=s=>s.id==='ma'?0:s.id==='qw'?(D.qldw.zone==='above'?2:0):s.id==='SPY'||s.id==='QQQ'?(n=>n>=3?0:n>=1?1:2)(dipChecks(s.id).filter(x=>x[3]).length):/저평가/.test(s.pos)?0:/매도|과열/.test(s.pos)?3:2;
+  const SC=['var(--q)','#eda90f','light-dark(#c3cad1,#46505b)','var(--up)'],I=L.map(s=>({s,g:sig(s)})).sort((a,b)=>a.g-b.g),m0=P.L.find(x=>x.id==='ma');
+  Fig.put($('ilamp'),'lamps',{hd:['이번 달 살 종목',signalInfo().name],nt:m0?`매 거래일 <b>${(Math.round(m0.man*12/252*100)*100).toLocaleString('ko-KR')}원</b> · 월 <b>${manTxt(m0.man)}원</b> (주식모으기와 별도)`:'이번 달은 따로 더 살 적립액이 없어요.',fig:'lamps',
+    items:I.map(({s,g})=>({c:SC[g],sig:g,v:1,k:s.id,n:s.name,s:s.id==='ma'?'지금 따르는 전략':'참고 신호',t:`<span class="dot" style="--c:var(${s.cls})">${s.pos.replace(/ \(.*\)$/,'')}</span>`,u:(s.pos.match(/\((.*)\)$/)||[])[1]||'',d:`<p>${s.why}</p><p>이번 달 추가: ${amt(s.id).replace(/<br>/g,', ').replace(/<\/?small>/g,'')}</p><p><button type="button" class="btn ghost" data-sg="${s.id}">그래프 보기 ›</button></p>`}))});
+  $('ilamp').querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{SEL=b.dataset.sg;localStorage.setItem('strat.sel',SEL);PICK=false;renderTable();setSub('strat',true)});
+  renderPick(L);
   window.strategyList=L;
 }
 // 투자 탭 하위 탭: 지금 · 전략 · 백테스트 · 보유 (이 기기에 마지막 탭 기억)
@@ -397,11 +421,11 @@ function setSub(t,top){if(!SUBS.includes(t))t='now';SUB=t;localStorage.setItem('
   document.querySelectorAll('#tab-invest [data-g]').forEach(g=>g.hidden=g.dataset.g!==t);
   if(D){if(t==='strat')showSel(false);else if(t==='bt')draw()}
   if(top)scrollTo(0,0)}
-window.invGo=(sub,sel)=>{if(sel){SEL=sel;localStorage.setItem('strat.sel',sel)}SUB=SUBS.includes(sub)?sub:'now';localStorage.setItem('inv.sub',SUB)};
+window.invGo=(sub,sel)=>{if(sel){SEL=sel;PICK=false;localStorage.setItem('strat.sel',sel)}SUB=SUBS.includes(sub)?sub:'now';localStorage.setItem('inv.sub',SUB)};
 document.querySelectorAll('#isub a').forEach(a=>a.onclick=e=>{e.preventDefault();setSub(a.dataset.it,true)});
 setSub(SUB);
 function showSel(scroll){
-  ['ma','qw','SPY','QQQ','qz','zs','btc'].forEach(id=>{const p=$('p-'+id);if(p)p.hidden=id!==SEL});
+  ['ma','qw','SPY','QQQ','qz','zs','btc'].forEach(id=>{const p=$('p-'+id);if(p)p.hidden=PICK||id!==SEL});if(PICK)return;
   if(SEL==='ma')draw();else if(SEL==='qw')drawQW();else if(SEL==='btc')drawBTC();else if(SEL==='qz')drawQZ();else if(SEL==='zs')drawZS();else drawDip(SEL);
 }
 function drawDip(t){
@@ -788,7 +812,8 @@ fetch('data.json',{cache:'no-cache'}).then(r=>r.json()).then(gotData).catch(e=>{
 // 서비스 워커가 캐시로 먼저 열고, 뒤에서 받은 data.json이 바뀌었으면 알려 줌 → 다시 그림
 if(window.BroadcastChannel)new BroadcastChannel('chagok').onmessage=e=>{if(e.data&&e.data.type==='data')fetch('data.json').then(r=>r.json()).then(gotData).catch(()=>{})};
 function renderDca(){const box=$('dca'),A=window.dcaAdvice&&window.dcaAdvice();if(!box||!A)return;
-  const K=A.K;box.innerHTML=`<div class="ch"><b>주식모으기</b><span>${K?`하루 ${K.list.filter(x=>x.cycle==='매일').reduce((a,x)=>a+x.each,0).toLocaleString('ko-KR')}원 · 월 약 ${manTxt(K.month/1e4)}원`:''}</span></div>${K&&K.est?`<p class="note">보유 기록 ${K.est.d1} → ${K.est.d2}(거래일 ${K.est.days}일) 원금 변화로 추정했어요. 환율 변동 ${(K.est.drift*100).toFixed(2)}%는 뺐어요.</p>`:''}${K?`<ul class="list">${K.list.map(x=>`<li><span class="n"><b>${x.sym}</b><small>${x.broker?x.broker+' · ':''}${x.cycle} 자동 매수${x.broker?' (추정)':''}</small></span><span class="r"><b>${x.cycle==='매일'?'하루 ':''}${x.each.toLocaleString('ko-KR')}원</b><small>월 ${manTxt(x.month/1e4)}원</small></span></li>`).join('')}</ul>`:''}<ul class="nowl">${A.out.map(o=>`<li>${o.t}</li>`).join('')}</ul>`}
+  const K=A.K,DC=['var(--q)','#2b72d8','#f0803c','#17b592','#eda90f','#ec86b4','var(--l3)'];box.innerHTML=`<div id="dcaf"></div>${K&&K.est?`<p class="note">보유 기록 ${K.est.d1} → ${K.est.d2}(거래일 ${K.est.days}일) 원금 변화로 추정했어요. 환율 변동 ${(K.est.drift*100).toFixed(2)}%는 뺐어요.</p>`:''}<ul class="nowl">${A.out.map(o=>`<li>${o.t}</li>`).join('')}</ul>`;
+  if(K)Fig.put($('dcaf'),'dca',{fig:'mini',head:1,n:'주식모으기',s:`하루 ${K.list.filter(x=>x.cycle==='매일').reduce((a,x)=>a+x.each,0).toLocaleString('ko-KR')}원 · 월 약 ${manTxt(K.month/1e4)}원`,items:K.list.map((x,i)=>({c:DC[i%7],v:x.month,k:i+x.sym,n:escS(x.sym),s:`${x.broker?escS(x.broker)+' · ':''}${x.cycle} 자동 매수${x.broker?' (추정)':''}`,t:`${x.cycle==='매일'?'하루 ':''}${x.each.toLocaleString('ko-KR')}원`,u:`월 ${manTxt(x.month/1e4)}원`}))})}
 window.renderDca=renderDca;
 // ── 내 적립으로 돌려보기: 시트 '주식모으기' 탭 중 전략 종목(QQQ·QLD·TQQQ)만, 같은 금액으로
 //   ① 지금 그대로(각 종목 그대로) ② 200·1000일선 전략(그 전날 종가 신호 종목, 신고가 날 QQQ로) ③ QQQ만
