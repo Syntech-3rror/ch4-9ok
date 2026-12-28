@@ -60,7 +60,8 @@ const RCK='budget.recat',RESET='(원래대로)';
 const rcNorm=t=>String(t||'').replace(/\(주\)|㈜|주식회사|\(.*?\)|\s|[^가-힣A-Za-z0-9]/g,'').toLowerCase();
 const rcPay=p=>String(p||'').replace(/ · 알림$/,'').trim();
 // 분류 이름 바꾸기(뱅샐 이름 → 앱 이름). 뱅샐·시트에 옛 이름으로 들어와도 앱에선 새 이름으로 봐요
-const CAT_RENAME={'식사':'외식'},catN=c=>CAT_RENAME[c]||c;
+// '현금 인출'은 분류를 없애고 '기타'로 합침(사용자 12/28)
+const CAT_RENAME={'식사':'외식','기타 생활(이체 결제)':'기타','결혼 준비(예식장 등)':'결혼','현금 인출':'기타'},catN=c=>CAT_RENAME[c]||c;
 // 생활비와 따로 보는 분류(세금·과태료 등): 사용한 금액·생활비 비교에서 빼고 따로 표시
 const SEP_CATS=new Set(['세금']),sepCat=c=>SEP_CATS.has(c);
 const rcKey=x=>[x.ds,Math.round(x.amt0??x.amt),String(x.memo||'').trim(),rcPay(x.pay)].join('|');
@@ -688,8 +689,9 @@ function catColor(all){const at={};for(const x of all)at[x.cat]=(at[x.cat]||0)+x
   return c=>{const i=order.indexOf(c);return i>=0&&i<7?pal[i]:'var(--g3)'}}
 function anCats(D){const by={};for(const x of D.avgSp)by[x.cat]=(by[x.cat]||0)+x.amt/D.div;
   const pos=Object.entries(by).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]),tot=pos.reduce((a,e)=>a+e[1],0);
-  const top=pos.slice(0,7),rest=pos.slice(7).reduce((a,e)=>a+e[1],0),colorOf=catColor(D.all);
-  const items=top.map(([c,v])=>({c,v,col:colorOf(c)}));if(rest>0)items.push({c:'기타',v:rest,col:'var(--g3)',etc:pos.slice(7).map(e=>e[0])});
+  // 실제 분류 '기타'는 많이 써도 따로 안 세우고 나머지 묶음 '기타'에 넣음(같은 이름이 두 줄로 안 보이게)
+  const top=pos.filter(e=>e[0]!=='기타').slice(0,7),etc=pos.filter(e=>!top.includes(e)),rest=etc.reduce((a,e)=>a+e[1],0),colorOf=catColor(D.all);
+  const items=top.map(([c,v])=>({c,v,col:colorOf(c)}));if(rest>0)items.push({c:'기타',v:rest,col:'var(--g3)',etc:etc.map(e=>e[0])});
   const neg=Object.entries(by).filter(e=>e[1]<0).sort((a,b)=>a[1]-b[1]);
   return {items,tot,neg,net:tot+neg.reduce((a,e)=>a+e[1],0)}}
 // 3·12개월: 분류별 누적 막대(분류 순서·색 고정) + 분류 경계를 달마다 점선으로 이음
