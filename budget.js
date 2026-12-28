@@ -176,18 +176,21 @@ function allCats(){const c=[...budgets().map(b=>b.cat),...[...SEP_CATS].filter(k
 // ── 경조사 쪽 나누기(사용자 12/28): 엄마 쪽·와이프 쪽·그 외. 내역 메모 맨 앞의 '엄마 쪽'·'와이프 쪽'으로 알아봄(시트 새 탭 없이 메모로 저장), 없으면 그 외 ──
 const SIDE_CAT='경조사',SIDES=['엄마 쪽','와이프 쪽','그 외'],SIDE_RE=/^(엄마 쪽|와이프 쪽|그 외)(?:\s*·\s*|\s+|$)/;
 const sideOf=x=>(String(x.note||'').match(SIDE_RE)||[])[1]||'그 외';
-const sideNote=(note,s)=>[s,String(note||'').trim().replace(SIDE_RE,'')].filter(Boolean).join(' · ');
+// 저장할 때만 쪽을 메모 앞에 붙이고, 창에서는 쪽(버튼)과 메모(글 칸)를 나눠 보여 줌(사용자 12/28)
+const sideNote=(text,s)=>[s,text].filter(Boolean).join(' · ');
 // 분석 탭에서 경조사를 펼치면 맨 위에 쪽별 합계: 고른 기간 | 그 해 전체
 function sideHTML(rows,y,span){const all=spendRows().filter(x=>x.cat===SIDE_CAT&&x.date.getFullYear()===y),sum=(L,s)=>L.reduce((a,x)=>a+(!s||sideOf(x)===s?x.amt:0),0);
   return `<table class="an-side"><thead><tr><th>쪽</th><th>${esc(span||'고른 기간')}</th><th>${y}년</th></tr></thead><tbody>${[...SIDES,''].map(s=>`<tr${s?'':' class="t"'}><th>${s||'합계'}</th><td>${won(sum(rows,s))}</td><td>${won(sum(all,s))}</td></tr>`).join('')}</tbody></table>`}
 // 분류 바꾸기 시트(아래에서 올라오는 창)
-function openRecat(x){if(typeof x==='number')x=spendRows()[x];if(!x)return;const box=$('rcsheet'),same=spendRows().filter(y=>rcNorm(y.memo)&&rcNorm(y.memo)===rcNorm(x.memo)).length;
+function openRecat(x,re){if(typeof x==='number')x=spendRows()[x];if(!x)return;const box=$('rcsheet'),gj=x.cat===SIDE_CAT,note0=re?re.note:x.note||'',cats=allCats(),gi=cats.indexOf(SIDE_CAT),same=spendRows().filter(y=>rcNorm(y.memo)&&rcNorm(y.memo)===rcNorm(x.memo)).length;
+  let side=gj?(note0.match(SIDE_RE)||[])[1]||'':'';
+  // 쪽 버튼은 '경조사'가 있는 줄 바로 아래에 작게
+  const sideBtns=gj?`<div class="rc-side c${gi%3}" role="group" aria-label="어느 쪽 경조사인지">${SIDES.map(s=>`<button type="button" data-side="${s}" class="${(side||'그 외')===s?'on':''}" aria-pressed="${(side||'그 외')===s}">${s}</button>`).join('')}</div>`:'',sideAt=Math.min(cats.length-1,gi-gi%3+2);
   box.innerHTML=`<div class="rc-in" role="dialog" aria-modal="true" aria-label="분류 바꾸기"><div class="rc-grab"></div>
    <div class="rc-h"><b>${esc(x.memo||x.cat)}</b><span>${x.date.getMonth()+1}월 ${x.date.getDate()}일${x.time?' '+x.time:''} · ${won(x.amt)}${x.pay?' · '+esc(rcPay(x.pay)):''}${instTag(x)}</span></div>
    ${same>1?`<label class="rc-all"><input type="checkbox" id="rcall"> '${esc(String(x.memo).slice(0,18))}' 결제 ${same}건 모두 바꾸기<small>앞으로 들어올 결제에도 적용돼요</small></label>`:''}
-   <div class="rc-note"><textarea id="rcnote" rows="1" maxlength="200" enterkeyhint="done" placeholder="이 내역 메모 (예: 누구랑, 왜 샀는지)" autocomplete="off">${esc(x.note||'')}</textarea><button class="btn ghost" id="rcnsave" type="button">메모 저장</button></div>
-   ${x.cat===SIDE_CAT?`<div class="rc-side" role="group" aria-label="어느 쪽 경조사인지">${SIDES.map(s=>`<button type="button" data-side="${s}" class="${sideOf(x)===s?'on':''}" aria-pressed="${sideOf(x)===s}">${s}</button>`).join('')}</div>`:''}
-   <div class="rc-grid">${allCats().map(c=>`<button data-c="${esc(c)}" class="${c===x.cat?'on':''}">${esc(c)}</button>`).join('')}</div>
+   <div class="rc-note"><textarea id="rcnote" rows="1" maxlength="${gj?190:200}" enterkeyhint="done" placeholder="이 내역 메모 (예: 누구랑, 왜 샀는지)" autocomplete="off">${esc(gj?note0.replace(SIDE_RE,''):note0)}</textarea><button class="btn ghost" id="rcnsave" type="button">메모 저장</button></div>
+   <div class="rc-grid">${cats.map((c,i)=>`<button data-c="${esc(c)}" class="${c===x.cat?'on':''}">${esc(c)}</button>${i===sideAt?sideBtns:''}`).join('')}</div>
    <div class="rc-f">${x.recat?`<button class="btn ghost" id="rcreset">원래대로(${esc(x.cat0)})</button>`:''}<button class="btn ghost" id="rcclose">닫기</button></div></div>`;
   box.hidden=false;document.body.classList.add('rc-open');
   // 뒤로 가기 = 창만 닫기: 열 때 기록을 하나 쌓고, 닫을 때 그 기록을 지움
@@ -196,22 +199,27 @@ function openRecat(x){if(typeof x==='number')x=spendRows()[x];if(!x)return;const
   const close=()=>{shut();if(history.state&&history.state.rc)history.back()};
   window.__rcShut=shut;
   // 위쪽(손잡이·제목)을 잡고 아래로 끌면 닫힘
-  const pane=box.querySelector('.rc-in');let y0=null,dy=0;
+  const pane=box.querySelector('.rc-in');if(re){pane.style.animation='none';pane.scrollTop=re.top}let y0=null,dy=0;
   box.querySelectorAll('.rc-grab,.rc-h').forEach(el=>{
     el.addEventListener('touchstart',e=>{y0=e.touches[0].clientY;dy=0;pane.style.transition='none'},{passive:true});
     el.addEventListener('touchmove',e=>{if(y0==null)return;dy=Math.max(0,e.touches[0].clientY-y0);pane.style.transform=`translateY(${dy}px)`;e.preventDefault()},{passive:false});
     el.addEventListener('touchend',()=>{if(y0==null)return;y0=null;pane.style.transition='transform .18s ease-out';
       if(dy>80){pane.style.transform='translateY(100%)';setTimeout(()=>{pane.style.transform='';close()},170)}else pane.style.transform=''})});
   box.onclick=e=>{if(e.target===box)close()};$('rcclose').onclick=close;
-  let nDone=false;const nIn=$('rcnote'),nSave=()=>{if(nDone)return;nDone=true;if(nIn.value.trim()!==(x.note||''))setNote(x,nIn.value)};window.__rcSave=nSave;
+  let nDone=false;const nIn=$('rcnote'),full=()=>{const t=nIn.value.trim();return gj?sideNote(t,side||(SIDE_RE.test(t)?'그 외':'')):t},nSave=()=>{if(nDone)return;nDone=true;const t=full();if(t!==(x.note||''))setNote(x,t)};window.__rcSave=nSave;
   $('rcnsave').onclick=()=>{nSave();close()};$('rcclose').onclick=()=>{nSave();close()};box.onclick=e=>{if(e.target===box){nSave();close()}};nIn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();nSave();close()}};
   // 한 줄 칸처럼: 줄바꿈은 빈칸으로, 자판의 완료(줄바꿈 입력)는 저장
   nIn.oninput=e=>{if(!/\n/.test(nIn.value))return;const done=e.inputType==='insertLineBreak';nIn.value=nIn.value.replace(/\s*\n\s*/g,' ').trim();if(done){nSave();close()}};
-  box.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const all=$('rcall')?.checked;nSave();close();if(b.dataset.c!==x.cat||all)recat(x,b.dataset.c,all?'shop':'one')});
-  // 쪽을 누르면 적어 둔 메모 앞에 쪽 이름을 붙여 저장
-  box.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{nIn.value=sideNote(nIn.value,b.dataset.side);nSave();close()});
-  if($('rcreset'))$('rcreset').onclick=()=>{close();recat(x,RESET,'one');if(rcNorm(x.memo))recat(x,RESET,'shop')}}
-window.openRecat=openRecat;
+  // 경조사에서 다른 분류로 바꾸면 메모 글만 남기고 쪽은 뗌
+  const offSide=c=>{if(gj&&c!==SIDE_CAT)side=''};
+  box.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const all=$('rcall')?.checked,c=b.dataset.c;
+    // 경조사는 창을 닫지 않고 바로 아래에 쪽 버튼을 보여 줌(적던 메모는 그대로)
+    if(c===SIDE_CAT){if(gj&&!all)return;const note=full(),top=pane.scrollTop;recat(x,c,all?'shop':'one');const L=spendRows().filter(y=>rcKey(y)===rcKey(x));openRecat(L.find(y=>y.id===x.id)||L[0],{note,top});return}
+    offSide(c);nSave();close();if(c!==x.cat||all)recat(x,c,all?'shop':'one')});
+  // 쪽은 고르기만 하고, 창을 닫을 때 메모와 함께 저장
+  box.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{side=b.dataset.side;box.querySelectorAll('[data-side]').forEach(y=>{const on=y===b;y.classList.toggle('on',on);y.setAttribute('aria-pressed',on)})});
+  if($('rcreset'))$('rcreset').onclick=()=>{offSide(x.cat0);close();recat(x,RESET,'one');if(rcNorm(x.memo))recat(x,RESET,'shop')}}
+window.openRecat=x=>openRecat(x);
 window.addEventListener('popstate',()=>{const b=$('rcsheet');if(b&&!b.hidden&&window.__rcShut)window.__rcShut()});
 // ── 사용내역 목록 화면(#spend) ──
 const SL={q:'',cat:'',m:'',n:150};
