@@ -813,3 +813,9 @@ nav.bottom .in b::after{z-index:-2;left:10px;right:10px;top:-8px;background:colo
 /* 위 머리에 전략 이름이 있어 그래프 쪽 제목은 숨김 */
 .sp>.sph{display:none}
 #h-today:not(.sell)>:last-child{margin-bottom:0}
+
+/* 분석 맨 위: 소비 + 대출·할부·저축 = 나가는 돈 (상자 없이 구분선만) */
+.an-sum{display:flex;align-items:flex-end;justify-content:space-between;gap:6px;padding:12px 0;border-block:1px solid var(--line)}
+.an-sum span{display:flex;flex-direction:column;gap:2px;min-width:0}.an-sum small{font-size:12.5px;color:var(--mut);white-space:nowrap}.an-sum b{font-size:19px;white-space:nowrap}
+.an-sum .t{text-align:right}.an-sum i{font-style:normal;color:var(--mut);font-size:16px;line-height:26px}
+.an-sumn{margin:6px 0 14px}
