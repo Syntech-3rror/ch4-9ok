@@ -774,6 +774,11 @@ nav.bottom .in b::after{z-index:-2;left:10px;right:10px;top:-8px;background:colo
 
 /* ── 그림 + 목록(홈·가계부·투자·자산). 그리는 코드는 strategy.js 맨 앞 Fig. 펼치기 없이 바로 보임(사용자 12/28) ── */
 :is(#tab-home,#tab-budget,#tab-spend,#tab-analysis,#tab-invest,#tab-assets){touch-action:pan-y pinch-zoom}
+/* 가계부 하위 탭을 미는 동안(strategy.js): 옆 화면을 겹쳐 놓고 탭 줄은 지금 것만 보임 */
+main.pg{position:relative;overflow-x:clip}main.pg>.tab>:not(.subnav){will-change:transform}
+/* 내역 목록은 화면 근처 날짜만 그림(150건을 한꺼번에 그리느라 미는 첫 순간이 멈칫하던 것) */
+#slist .fg{content-visibility:auto;contain-intrinsic-size:auto 260px}
+main>.pg-side{position:absolute}.pg-side>.subnav{visibility:hidden}
 .fg-hd{padding-top:8px}
 .fg-hd small{display:block;color:var(--mut);font-size:14px}.fg-hd b{display:block;font-size:30px;line-height:1.2;font-weight:800;letter-spacing:-.02em}.fg-hd .long{font-size:22px}
 .fg i,.fr i{font-style:normal}

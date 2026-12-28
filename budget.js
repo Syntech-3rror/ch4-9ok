@@ -215,7 +215,11 @@ window.openRecat=openRecat;
 window.addEventListener('popstate',()=>{const b=$('rcsheet');if(b&&!b.hidden&&window.__rcShut)window.__rcShut()});
 // ── 사용내역 목록 화면(#spend) ──
 const SL={q:'',cat:'',m:'',n:150};
-window.renderSpendList=()=>{const box=$('slist');if(!box||$('tab-spend').hidden)return;
+// 숨어 있으면 바로 그리지 않고, 가계부 탭을 보는 중이면 한가할 때 미리 그려 둠(밀어서 넘길 때 바로 보이게)
+let slOld=true,slT=0;
+const slWarm=()=>{clearTimeout(slT);if($('tab-budget').hidden&&$('tab-analysis').hidden)return;slT=setTimeout(()=>{if(window.swiping&&swiping())slWarm();else readySpend()},400)};
+window.readySpend=()=>{if(slOld)renderSpendList(true)};
+window.renderSpendList=force=>{const box=$('slist');if(!box)return;if(force!==true&&$('tab-spend').hidden){slOld=true;slWarm();return}slOld=false;
   if(!data){box.innerHTML='<p class="note">설정(⚙)에서 구글시트를 연결하면 보여요.</p>';return}
   const all=spendRows().slice().sort((a,b)=>b.date-a.date||(b.time||'').localeCompare(a.time||'')||b.row-a.row),months=[...new Set(all.map(x=>x.ds.slice(0,7)))];
   const cats=allCats();
@@ -240,7 +244,7 @@ window.renderSpendList=()=>{const box=$('slist');if(!box||$('tab-spend').hidden)
   Fig.many(box,F,EXC.n||VOID.pairs?`<p class="note">${EXC.n?`법인카드·회사 식대 ${EXC.n}건(${krw(EXC.amt)})은 본인 돈이 아니라 뺐어요(시트 '빼는 결제' 탭). `:''}${VOID.pairs?`승인 후 취소된 ${VOID.pairs}쌍도 뺐어요.`:''}</p>`:'',
     (F.length?'':'<p class="note">맞는 내역이 없어요.</p>')+(L.length>SL.n?`<button class="btn ghost sl-more" id="sl-more">더 보기 (${(L.length-SL.n).toLocaleString('ko-KR')}건 남음)</button>`:''));
   if($('sl-more'))$('sl-more').onclick=()=>{SL.n+=300;renderSpendList()}};
-window.openSpend=()=>{if(!loaded){loaded=true;load()}renderSpendList()};
+window.openSpend=()=>{if(!loaded){loaded=true;load()}if(!window.swiped)renderSpendList()}; // 밀어서 왔으면 readySpend가 이미 그려 둠
 // 뱅샐(지출 탭) + 카드 승인 메일·폰 알림(알림 지출 탭, 출처 'mail…'이면 '메일'로 표시). 알림은 뱅샐 마지막 날짜 이후 것만, 마지막 날은 같은 금액이 없을 때만 더함
 function rawSpend(){const b=bankRows(),last=b.reduce((a,x)=>x.ds>a?x.ds:a,''),t=sheet('알림 지출');if(!t)return b;
   const di=col(t,/날짜/),ci=col(t,/분류/),ai=col(t,/금액/),mi=col(t,/메모/),pi=col(t,/결제/),ti=col(t,/시각/),si=col(t,/출처/);
@@ -1477,7 +1481,11 @@ $('pnow').onclick=()=>{offset=0;render()};$('pprev').onclick=()=>{offset--;rende
   if(q.get('u'))localStorage.setItem(LS.url,q.get('u'));if(q.get('k'))localStorage.setItem(LS.key,q.get('k'));
   history.replaceState(null,'',location.pathname+'#budget')}}
 {const c=localStorage.getItem(LS.cache);if(c)try{data=JSON.parse(c)}catch(e){}}
-window.openBudget=()=>{if(!loaded){loaded=true;load()}else render()};
+// 눌러서 들어오면 다시 그림. 가계부 안에서 밀어 넘긴 때는 들어올 때 그려 둔 그대로라 다시 그리지 않음(멈칫하던 원인). 다른 탭에서 '내역'으로 바로 들어와 아직 안 그렸거나 날짜가 바뀌었으면 움직임이 끝난 뒤 그림
+let inDay='',inT=0;const inDraw=()=>{inDay=new Date().toDateString();render()};
+addEventListener('hashchange',()=>{clearTimeout(inT);if(!/^#(budget|spend|analysis)/.test(location.hash))inDay=''});
+window.openBudget=()=>{if(!loaded){loaded=true;load();return}if(!window.swiped)return inDraw();
+  if(inDay!==new Date().toDateString()){const go=()=>{inT=setTimeout(()=>window.swiping&&swiping()?go():inDraw(),400)};go()}};
 document.body.classList.toggle('nodata',!data);
 if(localStorage.getItem(LS.url)&&localStorage.getItem(LS.key)){loaded=true;load()}else conn('off');
 $('conn').onclick=()=>{if(connSt==='off'){location.hash='#settings';return}if(connSt!=='load'){loaded=true;load(true).then(()=>window.renderHome&&renderHome())}};

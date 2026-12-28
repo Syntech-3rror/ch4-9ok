@@ -36,14 +36,14 @@ function many(box,L,pre='',post=''){box.innerHTML=pre+L.map(([k,s])=>html(k,s)).
 window.Fig={put,many,head};
 
 // ── 손짓: 가로로 밀면 옆 하위 탭(카드 탭과 같은 기준) ──
-const SUBT={'tab-budget':['budget','spend','analysis'],'tab-spend':['budget','spend','analysis'],'tab-analysis':['budget','spend','analysis']},INV=['now','strat','bt','hold'];
+const INV=['now','strat','bt','hold'];
 const body=t=>[...t.children].filter(e=>!e.classList.contains('subnav')),move=(t,x,y)=>body(t).forEach(e=>e.style.transform=x||y?`translate(${x}px,${y}px)`:'');
 const slide=(t,from,ms)=>{if(still())return;body(t).forEach(e=>e.offsetParent&&e.animate([{transform:from},{transform:'none'}],{duration:ms,easing:'cubic-bezier(.22,.8,.3,1)'}))};
 // 옆으로 훑는 그래프·가로로 미는 표·버튼 줄·입력 칸에서 시작하면 탭을 넘기지 않음
 const own=e=>{for(let n=e;n&&n.id!=='tab-invest'&&n.nodeType===1&&!n.classList.contains('tab');n=n.parentElement){if(n.matches('input,select,textarea,.chart,.chips,.subnav,.an-seg'))return true;if(n.scrollWidth>n.clientWidth+2&&/auto|scroll/.test(getComputedStyle(n).overflowX))return true}return false};
-const near=(t,d)=>{if(document.body.classList.contains('noconn')&&t.id!=='tab-invest')return null;if(t.id==='tab-invest'){const a=document.querySelector('#isub [aria-current=page]'),n=INV[INV.indexOf(a?.dataset.it)+d];return n?()=>document.querySelector(`#isub [data-it=${n}]`).click():null}const L=SUBT[t.id],n=L&&L[L.indexOf(t.id.slice(4))+d];return n?()=>{location.hash=n}:null};
+const near=(t,d)=>{if(t.id!=='tab-invest')return null;const a=document.querySelector('#isub [aria-current=page]'),n=INV[INV.indexOf(a?.dataset.it)+d];return n?()=>document.querySelector(`#isub [data-it=${n}]`).click():null};
 let g=null;
-for(const id of ['home','budget','spend','analysis','invest','assets']){const t=document.getElementById('tab-'+id);if(!t)continue;
+for(const id of ['home','invest','assets']){const t=document.getElementById('tab-'+id);if(!t)continue;
  t.addEventListener('touchstart',e=>{if(e.touches.length>1){if(g){move(t,0,0);g=null}return}const p=e.touches[0];g={x:p.clientX,y:p.clientY,k:'',own:own(e.target),dx:0,lx:p.clientX,lt:e.timeStamp,v:0}},{passive:true});
  t.addEventListener('touchmove',e=>{if(!g||g.k==='v')return;const p=e.touches[0],dx=p.clientX-g.x,dy=p.clientY-g.y;
   if(!g.k){if(Math.hypot(dx,dy)<5)return;g.k=Math.abs(dx)>Math.abs(dy)*1.2?(g.own||!(near(t,1)||near(t,-1))?'v':'h'):'v';if(g.k==='v')return}
@@ -53,6 +53,33 @@ for(const id of ['home','budget','spend','analysis','invest','assets']){const t=
   const v=e.timeStamp-q.lt<80?q.v:0,d=q.dx<0?1:-1,ok=q.go&&e.type==='touchend'&&(-q.dx*d>innerWidth*.3||(-v*d>.35&&-q.dx*d>20));
   if(!ok)return slide(t,`translateX(${q.dx}px)`,300);q.go();requestAnimationFrame(()=>requestAnimationFrame(()=>{const n=[...document.querySelectorAll('main>.tab')].find(x=>!x.hidden);if(n)slide(n,`translateX(${d*innerWidth*.8}px)`,300)}))};
  t.addEventListener('touchend',end);t.addEventListener('touchcancel',end)}
+
+// ── 가계부 하위 탭(이번 달·내역·분석): 옆 화면이 손가락을 따라 같이 들어옴(카드 탭과 같은 느낌) ──
+// 미는 동안 옆 화면을 지금 스크롤 위치에 겹쳐 놓고, 다 움직인 뒤에 주소와 화면을 바꿈. 내용을 다시 그리는 일은 움직임과 겹치지 않게 budget.js openBudget이 조절
+const SUB=['budget','spend','analysis'],M=document.querySelector('main'),tab=k=>document.getElementById('tab-'+k),cur=()=>SUB.find(k=>!tab(k).hidden&&!tab(k).classList.contains('pg-side'));
+const mark=(t,k)=>t.querySelectorAll('.subnav a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+k?'page':'false'));
+let p=null,fin=null; // p: 밀고 있는 손가락, fin: 놓은 뒤 움직임 마무리(go=false면 이동 취소)
+const side=(k,d)=>{const t=tab(k),c=tab(cur());if(k==='spend'&&window.readySpend)readySpend();
+  t.style.cssText=`left:${c.offsetLeft}px;width:${c.offsetWidth}px;top:${scrollY+parseFloat(getComputedStyle(M).paddingTop)}px`;t.classList.add('pg-side');t.hidden=false;return {k,t,d}};
+const drop=n=>{move(n.t,0,0);n.t.classList.remove('pg-side');n.t.style.cssText='';n.t.hidden=true};
+const settle=(q,ok)=>{const k=cur(),c=tab(k),n=q.n,w=M.clientWidth,end=ok?-n.d*w:0,o={duration:still()?0:300,easing:'cubic-bezier(.22,.8,.3,1)',fill:'forwards'},A=[];
+  const mv=(t,s,e)=>body(t).forEach(x=>x.offsetParent&&A.push(x.animate([{transform:`translateX(${s}px)`},{transform:`translateX(${e}px)`}],o)));
+  if(ok)mark(c,n.k);mv(c,q.dx,end);if(n)mv(n.t,q.dx+n.d*w,end+n.d*w);
+  fin=go=>{fin=null;A.forEach(a=>{a.onfinish=null;a.cancel()});move(c,0,0);mark(c,k);if(n)drop(n);M.classList.remove('pg');
+    if(ok&&go!==false){window.swiped=true;history.pushState(null,'','#'+n.k);dispatchEvent(new HashChangeEvent('hashchange'));window.swiped=false}};
+  if(A.length)A[0].onfinish=()=>fin&&fin();else fin()};
+addEventListener('hashchange',()=>{if(fin)fin(false)}); // 움직이는 중에 다른 탭을 누르면 그쪽이 먼저
+const pend=e=>{const q=p;p=null;if(!q||q.k!=='h')return;const v=e.timeStamp-q.lt<80?q.v:0,d=q.n?q.n.d:0,go=-q.dx*d;settle(q,!!q.n&&e.type==='touchend'&&(go>M.clientWidth*.3||(-v*d>.35&&go>20)))};
+window.swiping=()=>!!(p||fin);
+for(const id of SUB){const t=tab(id);if(!t)continue;
+ t.addEventListener('touchstart',e=>{if(e.touches.length>1){if(p)pend(e);return}if(p&&p.k==='h')settle(p,false);if(fin)fin();const f=e.touches[0];p={x:f.clientX,y:f.clientY,k:'',own:own(e.target)||document.body.classList.contains('noconn'),dx:0,n:null,lx:f.clientX,lt:e.timeStamp,v:0}},{passive:true});
+ t.addEventListener('touchmove',e=>{const q=p;if(!q||q.k==='v')return;const f=e.touches[0],dx=f.clientX-q.x,dy=f.clientY-q.y;
+  if(!q.k){if(Math.hypot(dx,dy)<5)return;q.k=Math.abs(dx)>Math.abs(dy)*1.2&&!q.own?'h':'v';if(q.k==='v')return;M.classList.add('pg')}
+  if(e.cancelable)e.preventDefault();
+  const d=dx<0?1:-1,k=cur(),to=SUB[SUB.indexOf(k)+d],w=M.clientWidth;if(q.n&&q.n.d!==d){drop(q.n);q.n=null}if(to&&!q.n&&dx)q.n=side(to,d);
+  q.dx=to?Math.max(-w,Math.min(w,dx)):dx*.22;const h=e.timeStamp-q.lt;if(h>0){q.v=.6*(f.clientX-q.lx)/h+.4*q.v;q.lx=f.clientX;q.lt=e.timeStamp}
+  move(tab(k),q.dx,0);if(q.n)move(q.n.t,q.dx+d*w,0)},{passive:false});
+ t.addEventListener('touchend',pend);t.addEventListener('touchcancel',pend)}
 }
 window.drawStrategy=null;
 {
