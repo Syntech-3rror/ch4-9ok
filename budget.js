@@ -80,7 +80,7 @@ const ntLocal=()=>{try{return JSON.parse(localStorage.getItem(NTK)||'[]')}catch(
 function ntSheet(){const t=sheet('내역 메모');if(!t)return [];const d=col(t,/날짜/),a=col(t,/금액/),m=col(t,/^메모|가게/),p=col(t,/결제/),n=col(t,/내역? 메모/);if(n<0)return [];
   return t.rows.map(x=>({ds:String(x[d]).replace(/^'/,'').slice(0,10),amt:num(x[a]),memo:String(x[m]??'').trim(),pay:rcPay(x[p]),note:String(x[n]??'').trim()})).filter(x=>x.ds)}
 function ntPrune(loc,sh){const up=Date.parse(data?.updated||''),g={};loc.forEach(l=>{(g[rcKey(l)]=g[rcKey(l)]||[]).push(l)});const keep=new Set();
-  for(const k in g){const L=g[k],l=L[L.length-1],same=sh.filter(x=>rcKey(x)===k),s=same[same.length-1];if(s&&s.note===l.note&&(!l.t||(!isNaN(up)&&up>l.t)))continue;keep.add(l)}
+  for(const k in g){const L=g[k],l=L[L.length-1],same=sh.filter(x=>rcKey(x)===k),s=same[same.length-1];if(s&&sideNorm(s.note)===sideNorm(l.note)&&(!l.t||(!isNaN(up)&&up>l.t)))continue;keep.add(l)}
   return loc.filter(l=>keep.has(l))}
 function setNote(x,note){note=String(note||'').trim().slice(0,200);const e={ds:x.ds,amt:Math.round(x.amt0??x.amt),memo:String(x.memo||'').trim(),pay:rcPay(x.pay),note,t:Date.now()};
   const L=ntLocal();L.push(e);localStorage.setItem(NTK,JSON.stringify(L));rcVer++;
@@ -174,8 +174,14 @@ async function rsSend(){if(rsBusy)return;const up=Date.parse(data?.updated||'');
   if(sent){await load(true);window.renderHome&&renderHome()}}
 function allCats(){const c=[...budgets().map(b=>b.cat),...[...SEP_CATS].filter(k=>!budgets().some(b=>b.cat===k))];for(const x of spendRows())if(!c.includes(x.cat0))c.push(x.cat0);for(const x of spendRows())if(!c.includes(x.cat))c.push(x.cat);return c.filter(Boolean)}
 // ── 경조사 쪽 나누기(사용자 12/28): 엄마 쪽·와이프 쪽·그 외. 내역 메모 맨 앞의 '엄마 쪽'·'와이프 쪽'으로 알아봄(시트 새 탭 없이 메모로 저장), 없으면 그 외 ──
-const SIDE_CAT='경조사',SIDES=['엄마 쪽','와이프 쪽','그 외'],SIDE_RE=/^(엄마 쪽|와이프 쪽|그 외)(?:\s*·\s*|\s+|$)/;
-const sideOf=x=>(String(x.note||'').match(SIDE_RE)||[])[1]||'그 외';
+const SIDE_CAT='경조사',SIDES=['엄마 쪽','와이프 쪽','그 외'],SIDE_RE=/^(엄마 쪽|와이프 쪽|그 외)(?=$|[\s·,:\/(\[-])/;
+// 시트 메모를 쪽 s와 글 t로 나눔. '그 외 (글)'처럼 손으로 적은 것은 앞 부호와 감싼 괄호를 떼고 글만
+function sideParts(note){note=String(note||'').trim();const m=note.match(SIDE_RE);if(!m)return {s:'',t:note};const r=note.slice(m[0].length);if(r.startsWith(' · '))return {s:m[1],t:r.slice(3).trim()};
+  const t=r.replace(/^[\s·,:\/-]+/,'').trim(),w=t.match(/^[(\[]([^()\[\]]*)[)\]]$/);return {s:m[1],t:w?w[1].trim():t}}
+const sideNorm=note=>{const p=sideParts(note);return sideNote(p.t,p.s)};
+const sideOf=x=>sideParts(x.note).s||'그 외';
+// 목록에 보일 메모 글과 분류 옆 쪽 이름(경조사만)
+const noteText=x=>x.cat===SIDE_CAT?sideParts(x.note).t:x.note||'',sideTag=x=>x.cat===SIDE_CAT?sideOf(x):'';
 // 저장할 때만 쪽을 메모 앞에 붙이고, 창에서는 쪽(버튼)과 메모(글 칸)를 나눠 보여 줌(사용자 12/28)
 const sideNote=(text,s)=>[s,text].filter(Boolean).join(' · ');
 // 분석 탭에서 경조사를 펼치면 맨 위에 쪽별 합계: 고른 기간 | 그 해 전체
@@ -183,13 +189,13 @@ function sideHTML(rows,y,span){const all=spendRows().filter(x=>x.cat===SIDE_CAT&
   return `<table class="an-side"><thead><tr><th>쪽</th><th>${esc(span||'고른 기간')}</th><th>${y}년</th></tr></thead><tbody>${[...SIDES,''].map(s=>`<tr${s?'':' class="t"'}><th>${s||'합계'}</th><td>${won(sum(rows,s))}</td><td>${won(sum(all,s))}</td></tr>`).join('')}</tbody></table>`}
 // 분류 바꾸기 시트(아래에서 올라오는 창)
 function openRecat(x,re){if(typeof x==='number')x=spendRows()[x];if(!x)return;const box=$('rcsheet'),gj=x.cat===SIDE_CAT,note0=re?re.note:x.note||'',cats=allCats(),gi=cats.indexOf(SIDE_CAT),same=spendRows().filter(y=>rcNorm(y.memo)&&rcNorm(y.memo)===rcNorm(x.memo)).length;
-  let side=gj?(note0.match(SIDE_RE)||[])[1]||'':'';
+  const sp0=gj?sideParts(note0):{s:'',t:note0};let side=sp0.s;
   // 쪽 버튼은 '경조사'가 있는 줄 바로 아래에 작게
   const sideBtns=gj?`<div class="rc-side c${gi%3}" role="group" aria-label="어느 쪽 경조사인지">${SIDES.map(s=>`<button type="button" data-side="${s}" class="${(side||'그 외')===s?'on':''}" aria-pressed="${(side||'그 외')===s}">${s}</button>`).join('')}</div>`:'',sideAt=Math.min(cats.length-1,gi-gi%3+2);
   box.innerHTML=`<div class="rc-in" role="dialog" aria-modal="true" aria-label="분류 바꾸기"><div class="rc-grab"></div>
    <div class="rc-h"><b>${esc(x.memo||x.cat)}</b><span>${x.date.getMonth()+1}월 ${x.date.getDate()}일${x.time?' '+x.time:''} · ${won(x.amt)}${x.pay?' · '+esc(rcPay(x.pay)):''}${instTag(x)}</span></div>
    ${same>1?`<label class="rc-all"><input type="checkbox" id="rcall"> '${esc(String(x.memo).slice(0,18))}' 결제 ${same}건 모두 바꾸기<small>앞으로 들어올 결제에도 적용돼요</small></label>`:''}
-   <div class="rc-note"><textarea id="rcnote" rows="1" maxlength="${gj?190:200}" enterkeyhint="done" placeholder="이 내역 메모 (예: 누구랑, 왜 샀는지)" autocomplete="off">${esc(gj?note0.replace(SIDE_RE,''):note0)}</textarea><button class="btn ghost" id="rcnsave" type="button">메모 저장</button></div>
+   <div class="rc-note"><textarea id="rcnote" rows="1" maxlength="${gj?190:200}" enterkeyhint="done" placeholder="이 내역 메모 (예: 누구랑, 왜 샀는지)" autocomplete="off">${esc(sp0.t)}</textarea><button class="btn ghost" id="rcnsave" type="button">메모 저장</button></div>
    <div class="rc-grid">${cats.map((c,i)=>`<button data-c="${esc(c)}" class="${c===x.cat?'on':''}">${esc(c)}</button>${i===sideAt?sideBtns:''}`).join('')}</div>
    <div class="rc-f">${x.recat?`<button class="btn ghost" id="rcreset">원래대로(${esc(x.cat0)})</button>`:''}<button class="btn ghost" id="rcclose">닫기</button></div></div>`;
   box.hidden=false;document.body.classList.add('rc-open');
@@ -206,7 +212,7 @@ function openRecat(x,re){if(typeof x==='number')x=spendRows()[x];if(!x)return;co
     el.addEventListener('touchend',()=>{if(y0==null)return;y0=null;pane.style.transition='transform .18s ease-out';
       if(dy>80){pane.style.transform='translateY(100%)';setTimeout(()=>{pane.style.transform='';close()},170)}else pane.style.transform=''})});
   box.onclick=e=>{if(e.target===box)close()};$('rcclose').onclick=close;
-  let nDone=false;const nIn=$('rcnote'),full=()=>{const t=nIn.value.trim();return gj?sideNote(t,side||(SIDE_RE.test(t)?'그 외':'')):t},nSave=()=>{if(nDone)return;nDone=true;const t=full();if(t!==(x.note||''))setNote(x,t)};window.__rcSave=nSave;
+  let nDone=false;const nIn=$('rcnote'),full=()=>{const t=nIn.value.trim();return gj?sideNote(t,side||(SIDE_RE.test(t)?'그 외':'')):t},nSave=()=>{if(nDone)return;nDone=true;const t=full();if(t!==(gj?sideNorm(x.note):x.note||''))setNote(x,t)};window.__rcSave=nSave;
   $('rcnsave').onclick=()=>{nSave();close()};$('rcclose').onclick=()=>{nSave();close()};box.onclick=e=>{if(e.target===box){nSave();close()}};nIn.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();nSave();close()}};
   // 한 줄 칸처럼: 줄바꿈은 빈칸으로, 자판의 완료(줄바꿈 입력)는 저장
   nIn.oninput=e=>{if(!/\n/.test(nIn.value))return;const done=e.inputType==='insertLineBreak';nIn.value=nIn.value.replace(/\s*\n\s*/g,' ').trim();if(done){nSave();close()}};
@@ -247,8 +253,8 @@ window.renderSpendList=force=>{const box=$('slist');if(!box)return;if(force!==tr
   for(const x of shown){let g=G[G.length-1];if(!g||g.ds!==x.ds)G.push(g={ds:x.ds,date:x.date,R:[]});g.R.push(x)}
   const mx=Math.max(1,...G.map(g=>dayTot[g.ds]));
   const F=G.map(g=>{const t=dayTot[g.ds],n=L.filter(x=>x.ds===g.ds).length;return ['sl:'+g.ds,{fig:'mini',head:1,w:Math.sqrt(Math.max(0,t)/mx),n:`${g.date.getMonth()+1}월 ${g.date.getDate()}일 (${W[g.date.getDay()]})`,s:`${n}건 · ${won(t)}`,
-    items:g.R.map(x=>({c:col(x.cat),v:Math.max(0,x.amt),k:x.id??x.row,n:esc(x.memo||x.cat),s:`${x.time?`<span class="sl-tm">${x.time}</span> · `:''}<i class="sl-cat${x.recat?' rcd':''}">${esc(x.cat)}</i>${x.pay?' · '+esc(rcPay(x.pay)):''}${x.live?(x.mail?' · 메일':' · 알림'):''}${x.partCut?` · 부분 취소 −${krw(x.partCut)} 반영`:''}${instTag(x)}`,
-      tag:x.note?`<small class="sl-note">${esc(x.note)}</small>`:'',t:`<i class="${x.amt<0?'up':''}">${won(x.amt)}</i>`,tap:()=>openRecat(x)}))}]});
+    items:g.R.map(x=>({c:col(x.cat),v:Math.max(0,x.amt),k:x.id??x.row,n:esc(x.memo||x.cat),s:`${x.time?`<span class="sl-tm">${x.time}</span> · `:''}<i class="sl-cat${x.recat?' rcd':''}">${esc(x.cat)}</i>${sideTag(x)?' · '+sideTag(x):''}${x.pay?' · '+esc(rcPay(x.pay)):''}${x.live?(x.mail?' · 메일':' · 알림'):''}${x.partCut?` · 부분 취소 −${krw(x.partCut)} 반영`:''}${instTag(x)}`,
+      tag:noteText(x)?`<small class="sl-note">${esc(noteText(x))}</small>`:'',t:`<i class="${x.amt<0?'up':''}">${won(x.amt)}</i>`,tap:()=>openRecat(x)}))}]});
   Fig.many(box,F,EXC.n||VOID.pairs?`<p class="note">${EXC.n?`법인카드·회사 식대 ${EXC.n}건(${krw(EXC.amt)})은 본인 돈이 아니라 뺐어요(시트 '빼는 결제' 탭). `:''}${VOID.pairs?`승인 후 취소된 ${VOID.pairs}쌍도 뺐어요.`:''}</p>`:'',
     (F.length?'':'<p class="note">맞는 내역이 없어요.</p>')+(L.length>SL.n?`<button class="btn ghost sl-more" id="sl-more">더 보기 (${(L.length-SL.n).toLocaleString('ko-KR')}건 남음)</button>`:''));
   if($('sl-more'))$('sl-more').onclick=()=>{SL.n+=300;renderSpendList()}};
@@ -1103,7 +1109,7 @@ const anCatAttr=k=>`class="an-cat" data-c="${esc(k)}" role="button" tabindex="0"
 function anCatRows(k,rows,o={}){if(!o.show&&!AN.cats.has(k))return '';
   const L=rows.slice().sort((a,b)=>b.date-a.date||(b.time||'').localeCompare(a.time||'')||b.row-a.row),n=AN.more[k]||AN_MORE,tot=L.reduce((a,x)=>a+x.amt,0),ref=L.reduce((a,x)=>a+Math.min(0,x.amt),0);
   return `<li class="an-sub"><p>${o.span?esc(o.span)+' ':''}${L.length.toLocaleString('ko-KR')}건 · 합계 ${won(tot)}${ref?` (환불 ${won(-ref)} 뺀 금액)`:''}${o.div>1?` · 월평균 ${krw(tot/o.div)}`:''}</p>${L.length&&L.every(x=>x.cat===SIDE_CAT)?sideHTML(L,L[0].date.getFullYear(),o.span):''}
-   <ul class="an-tx">${L.slice(0,n).map(x=>`<li data-tx="${x.id}" role="button" tabindex="0"><span class="d">${x.date.getMonth()+1}/${x.date.getDate()}</span><span class="n">${esc(x.memo||x.cat)}<small>${[o.cat?esc(x.cat):'',x.time,esc(rcPay(x.pay))].filter(Boolean).join(' · ')}${instTag(x)}</small>${x.note?`<small>${esc(x.note)}</small>`:''}</span><b class="${x.amt<0?'up':''}">${won(x.amt)}</b></li>`).join('')}</ul>
+   <ul class="an-tx">${L.slice(0,n).map(x=>`<li data-tx="${x.id}" role="button" tabindex="0"><span class="d">${x.date.getMonth()+1}/${x.date.getDate()}</span><span class="n">${esc(x.memo||x.cat)}<small>${[o.cat?esc(x.cat):'',sideTag(x),x.time,esc(rcPay(x.pay))].filter(Boolean).join(' · ')}${instTag(x)}</small>${noteText(x)?`<small>${esc(noteText(x))}</small>`:''}</span><b class="${x.amt<0?'up':''}">${won(x.amt)}</b></li>`).join('')}</ul>
    ${L.length>n?`<button type="button" class="an-more" data-more="${esc(k)}">더 보기 (${(L.length-n).toLocaleString('ko-KR')}건 남음)</button>`:''}</li>`}
 function renderAnalysis(){const box=$('ban');if(!box)return;const D=anData(),span=D.n>1?D.span:'',go='<span class="an-go" aria-hidden="true">›</span>';
   const seg=`<div class="an-top"><div class="an-seg" role="tablist">${['비중 · 추이','고정·변동 · 순위'].map((t,i)=>`<button role="tab" aria-selected="${AN.view===i}" data-v="${i}">${['①','②'][i]} ${t}</button>`).join('')}</div>
@@ -1414,7 +1420,7 @@ function render(){
   Fig.put($('bfixed'),'fixed',{fig:'days',head:1,n:`${offset===0?'이번 달':P.label} 결제 일정`,s:fx.length?`${fx.length}건${offset===0?` · 남은 것 ${rest.length}건`:''} · +${krw(inc)} / −${krw(out)}`:'',days:dl0,items:fx.map((f,i)=>{const cl=paidCls(f,PC.on,t0),up=f.kind==='수입';
     return {c:cl==='late'?'var(--warn)':cl==='past'?`color-mix(in srgb,${up?'var(--q)':'var(--g3)'} 45%,var(--bg))`:up?'var(--q)':f.kind==='이체'?'var(--g3)':'light-dark(#56636f,#8996a3)',v:f.amt,at:Math.max(0,Math.min(dn-1,Math.round((new Date(f.date.getFullYear(),f.date.getMonth(),f.date.getDate())-P.s)/864e5))),k:i+f.name,cls:cl,n:esc(f.name),s:`${md(f.date)} · ${esc(f.acct)}${srcTag(f)}`,tag:paidTag(f,PC.on),t:`<i class="${up?'up':''}">${up?'+':f.kind==='이체'?'↔':'−'}${krw(f.amt)}</i>`}})});
   $('bfixed').insertAdjacentHTML('beforeend',fx.length?(PC.on?(PC.ex&&fx.some(f=>f.st)?`<p class="note">✓는 시트 '입출금' 탭(뱅샐 ${md(PC.ex)} 내보내기)에 실제 기록이 있을 때만 붙어요. 주말·공휴일이면 다음 영업일까지 기다리고, 월급은 직전 평일로 봐요.</p>`:''):`<p class="note">시트에 '입출금' 탭과 고정지출 '확인 키워드' 열을 두면 실제로 들어오고 나간 것만 ✓로 보여요.</p>`):'<p class="note">시트 \'고정지출\' 탭을 채우면 결제 일정이 보여요.</p>');
-  const top8=sp.slice(0,8);$('bspend').innerHTML=sp.length?top8.map((x,i)=>`<li data-i="${i}" class="tap"><span class="d">${x.date.getMonth()+1}/${x.date.getDate()}</span><span class="n">${esc(x.memo||x.cat)}<small>${esc(x.cat)}${x.pay?' · '+esc(x.pay):''}${instTag(x)}</small>${x.note?`<small class="sl-note">${esc(x.note)}</small>`:''}</span><b>${won(x.amt)}</b></li>`).join(''):'<li class="note">이 기간 지출 기록이 없어요. 뱅크샐러드 내보내기 파일을 올려 주시면 시트에 채워 넣어요.</li>';
+  const top8=sp.slice(0,8);$('bspend').innerHTML=sp.length?top8.map((x,i)=>`<li data-i="${i}" class="tap"><span class="d">${x.date.getMonth()+1}/${x.date.getDate()}</span><span class="n">${esc(x.memo||x.cat)}<small>${esc(x.cat)}${sideTag(x)?' · '+sideTag(x):''}${x.pay?' · '+esc(x.pay):''}${instTag(x)}</small>${noteText(x)?`<small class="sl-note">${esc(noteText(x))}</small>`:''}</span><b>${won(x.amt)}</b></li>`).join(''):'<li class="note">이 기간 지출 기록이 없어요. 뱅크샐러드 내보내기 파일을 올려 주시면 시트에 채워 넣어요.</li>';
   $('bspend').querySelectorAll('li[data-i]').forEach(li=>li.onclick=()=>openRecat(top8[+li.dataset.i]));
   const N=netWorth();
   if(N){const parts=N.head.map((h,i)=>({h,i,v:num(N.last[i])})).filter(o=>o.i>0&&o.i!==N.ni&&!isNaN(o.v));
