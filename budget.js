@@ -861,13 +861,19 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
   const LT=sheet('대출 우대조건'),bc=LT?col(LT,/잔액/):-1,MT=sheet('마통');
   const loanBal=L=>{if(bc>=0)for(const r of LT.rows)if(String(r[col(LT,/대출/)]||'').trim()===L&&num(r[bc])>0)return num(r[bc]);
     if(/마통|마이너스/.test(L)&&MT){const n=col(MT,/이름/),u=col(MT,/사용/);for(const r of MT.rows){const w=String(r[n]||'').trim().split(/\s/)[0];if(w&&L.includes(w)&&!isNaN(num(r[u])))return num(r[u])*1e4}}
-    const m=L.replace(/한도\s*[\d억,\s]*만/g,'').match(/(?:(\d+)\s*억)?\s*([\d,]+)\s*만/);return m?((+m[1]||0)*1e4+(+m[2].replace(/,/g,'')||0))*1e4:0};
+    const m=L.replace(/한도\s*[\d억,\s]*만/g,'').match(/(?:(\d+)\s*억)?\s*([\d,]+)\s*만/);return m?((+m[1]||0)*1e4+(+m[2].replace(/,/g,'')||0))*1e4:null};
   const won=v=>{v=Math.round(v);return v>=1e4?(v/1e4).toFixed(v>=1e6?0:1).replace(/\.0$/,'')+'만':(Math.round(v/100)*100).toLocaleString('ko-KR')+'원'};
   const loanItem=x=>{
     let val=null,ok=null,how='';
     if(/^카드:/.test(x.auto)){const t0=x.auto.slice(3).split(',').map(t=>t.trim()).filter(Boolean),toks=cardLink(t0),k=x.k,cc=C.find(c=>c.toks.some(t=>t0.includes(t)));
       val=all.filter(r=>r.date>=mStart(now,1-k)&&r.date<=mEnd(now,0)&&(cc?cardOwns(cc,r,CA):cardHit(toks,r.pay,r.ds))).reduce((a,r)=>a+r.amt,0);const ms=Array.from({length:k},(_,i)=>mN(now,1-k+i)+'월').join('+');
       if(isNaN(x.th))how=`${ms} ${krw(val)} (기준 금액 칸이 비어 있어요)`;else{ok=val>=x.th;how=`${ms} ${krw(val)} / ${krw(x.th)}${ok?'':` · ${krw(x.th-val)} 남음`} → ${mN(now,1)}월 금리`}}
+    // '출금:하나카드 @하나 전전월': 카드 쓴 돈이 아니라 그 통장에서 1일~말일에 실제로 빠져나간 돈(입출금 탭). 전전월 = 이자를 내는 달의 두 달 전 실적이 그 달 금리에 적용
+    else if(/^출금:/.test(x.auto)){const p=x.auto.match(/^출금:\s*(.+?)\s*@\s*(\S+)(?:\s+(전전월|전월))?\s*$/),B=p&&bankLog();
+      if(!B||!B.rows.length)how='입출금 기록이 없어서 계산하지 못했어요';else if(!isNaN(x.th)){const o=p[3]==='전월'?1:2,f0=B.first,ln=[];
+        for(let i=-o;i<=0;i++){const a=mStart(now,i),z=mEnd(now,i);if(f0>a)continue;const v=B.rows.filter(r=>r.date>=a&&r.date<=z&&r.amt<0&&r.txt.includes(p[1])&&r.pay.includes(p[2])).reduce((t,r)=>t-r.amt,0);
+          if(i===-o){val=v;ok=v>=x.th}ln.push(`${mN(now,i)}월${i?'':' 지금까지'} ${krw(v)} / ${krw(x.th)}${v>=x.th?' 채움':i?' 못 채움':` · ${krw(x.th-v)} 남음`} → ${mN(now,i+o)}월 이자`)}
+        how=`통장에서 나간 ${esc(p[1])} 대금<br>${ln.join('<br>')}`}}
     else if(/급여/.test(x.auto)){val=sal(x.k);if(isNaN(x.th))how=`예정 ${krw(val)} (고정지출 탭)`;else{ok=val>=x.th;how=`예정 ${krw(val)} / ${krw(x.th)} (고정지출 탭)`}}
     // 상태 '유예~2027-02-20': 그 날까지는 실적 없이도 감면을 받으니 충족으로, 지나면 자동 계산
     let grace='';const gm=/유예/.test(x.st)&&x.st.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -943,7 +949,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
     const sub=x.nm==='-'?'':`<span class="ln-t ${ok===true?'ok':ok===false?'no':'mut'}">${esc(miss?`${krw(x.th-val)} 남음`:tag)}</span>`;
     const sv=m?`<p class="on">${ok===true?'':ok===false?'채우면 ':''}월 약 ${won(m)} · 연 약 ${won(m*12)} ${ok===true?'아끼는 중':ok===false?'아껴요':'아낄 수 있어요'}${grace?' · 유예가 끝나면 실적을 채워야 해요':''}</p>`:'';
     const det=sv+(x.cond?`<p>${esc(x.cond)}</p>`:'')+(how?`<p class="on">${how}</p>`:'')+(x.memo?`<p>${esc(x.memo)}</p>`:'');
-    return {g:o.L,gh:`<span>${esc(o.L)}</span><span>${!o.cuts?'':o.bal?`월 약 ${won(o.gm)} 받는 중 · −${o.gc}%p`:`−${o.gc}%p 받는 중`}</span>${!o.cuts?'':o.bal?`<small>잔액 ${krw(o.bal)} 기준 · 연 약 ${won(o.gm*12)}${o.mm>0?`<br>못 받는 감면 월 약 ${won(o.mm)} · 연 약 ${won(o.mm*12)}`:''}</small>`:`<small>잔액을 몰라서 얼마 아끼는지는 계산 못 했어요. 시트 '대출 우대조건' 탭에 '잔액(원)' 칸을 채워 주세요.</small>`}`,
+    return {g:o.L,gh:`<span>${esc(o.L)}</span><span>${!o.cuts?'':o.bal?`월 약 ${won(o.gm)} 받는 중 · −${o.gc}%p`:`−${o.gc}%p 받는 중`}</span>${!o.cuts?'':o.bal?`<small>잔액 ${krw(o.bal)} 기준 · 연 약 ${won(o.gm*12)}${o.mm>0?`<br>못 받는 감면 월 약 ${won(o.mm)} · 연 약 ${won(o.mm*12)}`:''}</small>`:o.bal===0?'<small>지금 빌려 쓴 돈이 0원이라 아끼는 금액은 없어요.</small>':`<small>잔액을 몰라서 얼마 아끼는지는 계산 못 했어요. 시트 '대출 우대조건' 탭에 '잔액(원)' 칸을 채워 주세요.</small>`}`,
       key:o.L+'|'+x.nm,t:nm,s:[amt?cut:'',cc?esc(cardShort(cc.name)):''].filter(Boolean).join(' · '),G:[amt||cut||(x.nm==='-'?tag:'감면 모름'),...(t0&&val!=null&&!isNaN(x.th)?[val,x.th]:[0,0]),sub],det:det&&`<div class="cu-tx">${det}</div>`,
       img:cc?cuImg(cc.name):'',face:cc?'':cuTile(li,x.nm+' '+x.auto),lab:x.nm==='-'?o.L.replace(/\s*\(.*$/,''):`${o.L.replace(/\s*\(.*$/,'').replace(/대출.*$/,'').trim()||o.L} · ${x.nm}`,labR:amt||tag}}));
   if(anyBal)LQ.push({g:'모두 더하면',key:'sum',t:`월 약 ${wonU(GM)}`,s:'지금 받는 감면',G:[`연 약 ${wonU(GM*12)}`],face:CU_BLUE,lab:'지금 받는 감면',foot:[`연 약 ${wonU(GM*12)}`,`월 약 ${wonU(GM)}`]});
