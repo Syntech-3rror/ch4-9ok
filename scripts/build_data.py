@@ -144,7 +144,56 @@ def fear_greed():
     return {"score": round(j["score"], 1), "rating": j.get("rating"), "time": j.get("timestamp")}
 
 
-SELL_Z = (2.5, 3.0)  # 비트코인 MVRV Z 1차·2차 분할 매도 기준
+# 비트코인 MVRV Z 기준(사용자 결정 2026-12-31): 1.0 그만 사기, 1.5·2.0·2.5에서 3분의 1씩 매도. 1.0 아래는 매주 사기, 0 이하는 저평가
+BTC_TH = (1.0, 1.5, 2.0, 2.5)
+BTC_RANK = ["low", "mid", "stop", "s1", "s2", "s3"]
+
+
+def btc_zone(z, price, real):
+    z = round(z, 2)
+    for t, k in zip(BTC_TH[::-1], BTC_RANK[:1:-1]):
+        if z >= t:
+            return k
+    return "low" if price <= real else "mid"
+
+
+def btc_changes(pts):
+    hist, cur = [], None
+    for d, p, real, z in pts:
+        k = btc_zone(z, p, real)
+        if k != cur:
+            hist.append([d, k, round(z, 2)])
+            cur = k
+    return hist[-20:]
+
+
+def btc_rezone(m):
+    """지난 data.json의 mvrv를 지금 기준으로 다시 매김(기준이 바뀐 직후, 또는 새로 받기에 실패했을 때).
+    Z가 t가 되는 가격은 실현가격 + t × 상수라서 저장된 기준 가격 하나로 나머지를 구함."""
+    if not m or m.get("th") == list(BTC_TH):
+        return m
+    t0, p0 = (m["th"][0], m["p"][0]) if m.get("th") else (m["sell"][0], m["p1"])
+    m = {k: v for k, v in m.items() if k not in ("sell", "p1", "p2")}
+    m.update(zone=btc_zone(m["z"], m["price"], m["real"]), th=list(BTC_TH),
+             p=[round(m["real"] + (p0 - m["real"]) * t / t0) for t in BTC_TH], changes=btc_changes(m["series"]))
+    return m
+
+
+def btc_alert(old, new):
+    """더 높은 기준(그만 사기·매도)으로 올라갈 때와 저평가에 들어갈 때만 알림 글. 내려갈 때, 저평가 → 사는 구간은 없음.
+    old도 btc_rezone으로 지금 기준에 맞춘 것이라, 기준만 바뀌고 Z는 그대로면 알림이 안 감."""
+    if not old or not new or old["zone"] == new["zone"]:
+        return None
+    a, b = old["zone"], new["zone"]
+    if b != "low" and not (b in BTC_RANK[2:] and BTC_RANK.index(b) > BTC_RANK.index(a)):
+        return None
+    nm = {"low": "저평가 구간(Z 0 이하)", "mid": f"사는 구간(Z {BTC_TH[0]:.1f} 아래)", "stop": f"그만 사는 구간(Z {BTC_TH[0]:.1f} 이상)",
+          "s1": f"1차 매도 구간(Z {BTC_TH[1]:.1f} 이상)", "s2": f"2차 매도 구간(Z {BTC_TH[2]:.1f} 이상)", "s3": f"3차 매도 구간(Z {BTC_TH[3]:.1f} 이상)"}
+    todo = {"low": "지난 사이클에선 바닥 근처였어요. 매주 사기를 이어가요.", "stop": "매주 사던 걸 멈출 때예요.",
+            "s1": "처음 가진 양의 3분의 1을 팔 때예요.", "s2": "3분의 1을 더 팔 때예요(합쳐서 3분의 2).", "s3": "남은 걸 모두 팔 때예요."}[b]
+    if b in ("s1", "s2", "s3"):
+        todo += " 이 단계에서 이미 팔았으면 그대로 두세요."
+    return f"비트코인 MVRV Z가 {nm[a]} → {nm[b]}으로 바뀌었어요 ({new['date']} Z {new['z']:.2f}, BTC ${new['price']:,}, 실현가격 ${new['real']:,}). {todo}"
 
 
 def btc_mvrv():
@@ -182,25 +231,17 @@ def btc_mvrv():
         m2 += d * (mc - mean)
         sd = (m2 / n) ** 0.5
         out.append((x["time"][:10], p, p / mv, (mc - mc / mv) / sd if sd else 0.0))
-        pz = {t: round(p * (mc / mv + t * sd) / mc) for t in SELL_Z}  # 오늘 표준편차로 Z가 t가 되는 가격(대략)
+        pz = {t: round(p * (mc / mv + t * sd) / mc) for t in BTC_TH}  # 오늘 표준편차로 Z가 t가 되는 가격(대략)
     s = [a for a in out if a[0] >= "2011-01-01"]
     cut = s[-400][0]
     wk = lambda d: _dt.date.fromisoformat(d).isocalendar()[:2]
     rd = lambda v: round(v) if v >= 100 else round(v, 2)
-    # 구간은 반올림 전 값으로: Z ≥ 3 2차 매도, Z ≥ 2.5 1차 매도(사용자 결정 2026-12-14), 가격 ≤ 실현가격(Z ≤ 0) 저평가
-    zn = lambda a: "s2" if round(a[3], 2) >= SELL_Z[1] else ("s1" if round(a[3], 2) >= SELL_Z[0] else ("low" if a[1] <= a[2] else "mid"))
     pts = [a for i, a in enumerate(s)
            if a[0] >= cut or i + 1 == len(s) or wk(s[i + 1][0]) != wk(a[0]) or s[i + 1][0] >= cut]
     ser = [[a[0], rd(a[1]), rd(a[2]), round(a[3], 2)] for a in pts]
-    hist, cur = [], None
-    for a in pts:
-        z = zn(a)
-        if z != cur:
-            hist.append([a[0], z, round(a[3], 2)])
-            cur = z
     last = ser[-1]
-    return {"date": last[0], "price": last[1], "real": last[2], "z": last[3], "zone": cur, "sell": list(SELL_Z), "p1": pz[SELL_Z[0]], "p2": pz[SELL_Z[1]],
-            "max": max(a[3] for a in ser), "series": ser, "changes": hist[-20:]}
+    return {"date": last[0], "price": last[1], "real": last[2], "z": last[3], "zone": btc_zone(pts[-1][3], pts[-1][1], pts[-1][2]), "th": list(BTC_TH), "p": [pz[t] for t in BTC_TH],
+            "max": max(a[3] for a in ser), "series": ser, "changes": btc_changes(pts)}
 
 
 QZ_TH = (-2.0, -2.5, 2.0)  # 저평가, 강한 저평가, 과열 (QQQ 200일선 Z, 1990~2026 백테스트로 정함 2026-12-15)
@@ -380,13 +421,14 @@ def main(path):
         print(f"공포탐욕 실패: {e}", file=sys.stderr)
         dips["FG"] = None
     try:
+        old_btc = btc_rezone(json.load(open(path)).get("mvrv"))
+    except Exception:  # noqa: BLE001
+        old_btc = None
+    try:
         mvrv = btc_mvrv()
     except Exception as e:  # noqa: BLE001  실패하면 지난 값 그대로 둠
         print(f"MVRV 실패: {e}", file=sys.stderr)
-        try:
-            mvrv = json.load(open(path)).get("mvrv")
-        except Exception:  # noqa: BLE001
-            mvrv = None
+        mvrv = old_btc
     try:
         qz = qqq_z(days, px)
     except Exception as e:  # noqa: BLE001
@@ -412,20 +454,9 @@ def main(path):
     zn ={"above": "120주선 위(대기)", "between": "120주선 아래(매수 구간)", "below": "200주선 아래(강한 매수 구간)"}
     if qw and prev.get("qldw_zone") and prev["qldw_zone"] != qw["zone"]:
         alert.append(f"QLD 주봉이 {zn[prev['qldw_zone']]} → {zn[qw['zone']]}로 바뀌었어요 (QLD ${qw['close']:.2f}, 120주선 ${qw['ma120']:.2f}, 200주선 ${qw['ma200']:.2f}).")
-    bn = {"low": "저평가 구간(Z 0 이하)", "mid": "보통", "s1": f"1차 매도 구간(Z {SELL_Z[0]} 이상)", "s2": f"2차 매도 구간(Z {SELL_Z[1]:g} 이상)"}
-    # 알림은 매도 구간으로 올라갈 때(1차·2차)와 저평가 구간에 들어갈 때만: 경계를 넘나들어도 내려갈 땐 안 보냄
-    pz = prev.get("btc_zone")
-    if not pz:
-        try:
-            oz = json.load(open(path))["mvrv"]["zone"]  # 첫 실행: 지난 data.json 구간으로
-            pz = {"hot": "s2"}.get(oz, oz)
-        except Exception:  # noqa: BLE001
-            pz = None
-    rank = ["low", "mid", "s1", "s2"]
-    if mvrv and pz in bn and mvrv["zone"] in bn and pz != mvrv["zone"] and (
-            mvrv["zone"] == "low" or (mvrv["zone"] in ("s1", "s2") and rank.index(mvrv["zone"]) > rank.index(pz))):
-        todo = {"s1": " 1차 분할 매도를 검토할 때예요.", "s2": " 2차 분할 매도를 검토할 때예요.", "low": " 지난 사이클에선 바닥 근처였어요."}[mvrv["zone"]]
-        alert.append(f"비트코인 MVRV Z가 {bn[pz]} → {bn[mvrv['zone']]}으로 바뀌었어요 ({mvrv['date']} Z {mvrv['z']:.2f}, BTC ${mvrv['price']:,}, 실현가격 ${mvrv['real']:,}).{todo}")
+    ba = btc_alert(old_btc, mvrv)
+    if ba:
+        alert.append(ba)
     # QQQ 200일선 Z: 저평가·강한 저평가로 내려갈 때만 알림(과열은 매도 신호가 아니라서 알림 안 함)
     # 경계를 오르내려도 한 번 내려간 동안엔 구간마다 한 번만: Z가 QZ_REARM 위로 올라와야 다시 알림
     qn = {"low": f"저평가(Z {QZ_TH[0]:g} 이하)", "low2": f"강한 저평가(Z {QZ_TH[1]:g} 이하)", "mid": "보통", "hot": f"과열(Z {QZ_TH[2]:g} 이상)"}
