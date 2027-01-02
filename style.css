@@ -837,3 +837,4 @@ main>.pg-side{position:absolute}.pg-side>.subnav{visibility:hidden}
 .rc-side::before{content:"";position:absolute;top:0;left:calc((100% - 16px)/6);margin-left:-6px;border:6px solid transparent;border-top:0;border-bottom-color:var(--q)}
 .rc-side.c1::before{left:50%}.rc-side.c2::before{left:auto;right:calc((100% - 16px)/6);margin:0 -6px 0 0}
 .rc-grid .rc-side button{font-size:12.5px;padding:0 12px;min-height:36px;border-radius:10px}
+.cu-gv{font-weight:600;color:var(--ink)}

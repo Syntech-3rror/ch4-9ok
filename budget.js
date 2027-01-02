@@ -772,8 +772,23 @@ function anRank(D){const g={};for(const x of D.sp){const k=anNorm(x.memo)||x.cat
   return {tot,list:Object.entries(g).map(([k,o])=>({k,name:Object.keys(o.names).sort((a,b)=>o.names[b]-o.names[a])[0],...o})).filter(o=>o.tot>0).sort((a,b)=>b.tot-a.tot).slice(0,10)}}
 
 // ── 카드 탭: 카드별 잔여실적(시트 '카드 실적'), 대출별 우대조건(시트 '대출 우대조건'), 카드 쓰는 순서 ──
-function cardRows(){const t=sheet('카드 실적');if(!t)return [];const n=col(t,/카드/),p=col(t,/결제/),m=col(t,/기준 금액|월 목표/),k=col(t,/합산/),y=col(t,/연 목표/),o=col(t,/혜택|메모/),q=col(t,/우선/),w=col(t,/이럴/),v=col(t,/원\/월/),cp=col(t,/월 한도/),ov=col(t,/넘으면/);
-  return t.rows.map(r=>({name:String(r[n]||'').trim(),toks:String(r[p]||'').split(',').map(x=>x.trim()).filter(Boolean),mon:num(r[m])||0,k:Math.max(1,num(r[k])||1),yr:num(r[y])||0,memo:o>=0?String(r[o]||''):'',pri:q>=0?(num(r[q])||9):9,when:w>=0?String(r[w]||''):'',val:v>=0?(num(r[v])||0):0,cap:cp>=0?(num(r[cp])||0):0,over:ov>=0?String(r[ov]||'').trim():''})).filter(x=>x.name&&x.toks.length).map((x,_,A)=>cardOwn(x,A))}
+// '적립 계산' 칸: '5% 주유,홈플러스 최대 20000 / 10% GS25,씨유 최대 6000' = 실적을 채워야 받는 카드 적립·할인(율, 쓸 곳 키워드, 한 달 최대 원)
+const cardPerk=v=>String(v||'').split('/').map(t=>t.trim().match(/^([\d.]+)\s*%\s*(.+?)\s*최대\s*([\d,]+)/)).filter(Boolean).map(m=>({rate:+m[1]/100,kw:m[2].split(',').map(k=>k.trim()).filter(Boolean),max:+m[3].replace(/,/g,'')}));
+// 카드 쓰는 순서 정하기. 기준은 하나: '못 채우면 잃는 돈'을 가장 줄이는 순서.
+// items: {id, v: 채우면 받는 돈(원/월), need: 더 쓸 돈, due: 0=이번 달 말까지 / 1=다음 달 말까지}, later: 다음 달에 새로 채울 월 실적 [{v,need}], c0·c1: 이번 달 남은 날·다음 달에 이 카드들로 쓸 수 있는 돈(최근 기록으로 어림)
+// ① 쓸 돈 안에서 다 채울 수 있는 카드 묶음 중 받는 돈의 합이 가장 큰 묶음을 고름(월말에 못 채울 카드에 돈을 흘리지 않게)
+// ② 묶음 안에서는 더 쓸 돈 1원당 받는 돈(v/need)이 큰 카드부터. 쓰는 돈이 예상보다 적어도 손해가 가장 작은 순서
+// ③ 다음 달에 채워도 되는 카드는 이번 달이 기한인 카드 뒤로. 다음 달만으로 모자라면(must>0) 이번 달 카드와 같이 비교
+// ④ 못 채울 카드는 맨 뒤
+function cardPlan(items,later,c0,c1){const A=[...items.map(x=>({...x,it:true})),...(items.some(x=>x.due)?later.map(x=>({...x,due:2})):[])],n=A.length;let best=null;
+  for(let m=0;m<1<<n;m++){let a=0,b=0,d=0,v=0;for(let i=0;i<n;i++)if(m>>i&1){const x=A[i];v+=x.v;if(x.due===0)a+=x.need;else if(x.due===1)b+=x.need;else d+=x.need}
+    if(a>c0||d>c1||a+b+d>c0+c1)continue;if(!best||v>best.v+.5||(v>best.v-.5&&a+b+d<best.t))best={m,v,t:a+b+d,d}}
+  const out=A.map((x,i)=>({...x,sel:!!(best.m>>i&1)})).filter(x=>x.it);let room=c1-best.d;
+  for(const x of out.filter(x=>x.due===1&&x.sel).sort((p,q)=>p.v/p.need-q.v/q.need)){x.must=Math.max(0,x.need-Math.max(0,room));room-=x.need}
+  const g=x=>!x.sel?2:x.due===0||x.must>0?0:1;
+  return out.sort((p,q)=>g(p)-g(q)||q.v/q.need-p.v/p.need||p.need-q.need)}
+function cardRows(){const t=sheet('카드 실적');if(!t)return [];const n=col(t,/카드/),p=col(t,/결제/),m=col(t,/기준 금액|월 목표/),k=col(t,/합산/),y=col(t,/연 목표/),o=col(t,/혜택|메모/),q=col(t,/우선/),w=col(t,/이럴/),v=col(t,/원\/월/),cp=col(t,/월 한도/),ov=col(t,/넘으면/),pc=col(t,/^적립 계산/);
+  return t.rows.map(r=>({name:String(r[n]||'').trim(),toks:String(r[p]||'').split(',').map(x=>x.trim()).filter(Boolean),mon:num(r[m])||0,k:Math.max(1,num(r[k])||1),yr:num(r[y])||0,memo:o>=0?String(r[o]||''):'',pri:q>=0?(num(r[q])||9):9,when:w>=0?String(r[w]||''):'',val:v>=0?(num(r[v])||0):0,cap:cp>=0?(num(r[cp])||0):0,over:ov>=0?String(r[ov]||'').trim():'',perk:pc>=0?cardPerk(r[pc]):[]})).filter(x=>x.name&&x.toks.length).map((x,_,A)=>cardOwn(x,A))}
 // 이름에 '아직 없음'이 있는 카드: 기록에 그 카드 결제수단이 처음 나타나면 알아서 연결(다른 카드 줄에 안 걸리는 같은 브랜드 신용카드 이름이 하나뿐일 때)하고 '아직 없음'을 뗌
 function cardOwn(c,A){if(/해지/.test(c.name))return {...c,closing:/해지\s*됨|해지함/.test(c.name)?'해지됨':'해지 예정',mon:0,yr:0,val:0,pri:99};if(!/아직\s*없음/.test(c.name))return c;const XR=exclRules(),c6=(()=>{const d=new Date();d.setMonth(d.getMonth()-6);return d.toISOString().slice(0,10)})(),pays=[...new Set(rawSpend().filter(x=>x.ds>=c6&&!XR.some(r=>ruleHit(r,x))).map(x=>rcPay(x.pay).replace(/ · 알림$/,'').trim()).filter(Boolean))];
   const brand=c.name.split(/\s/)[0].replace(/카드$/,''),hit=pays.filter(p=>cardHit(c.toks,p));
@@ -803,8 +818,8 @@ function cardStat(c,all,now,A){ // 지금 기간(지난 k-1달+이번 달)과 �
   const label=c.k>1?Array.from({length:c.k},(_,i)=>mN(now,1-c.k+i)+'월').join('+'):mN(now,0)+'월';
   const nlabel=c.k>1?Array.from({length:c.k},(_,i)=>mN(now,2-c.k+i)+'월').join('+'):'';
   return {thisM,cur,prev,nxt,yr,label,nlabel,need:Math.max(0,c.mon-cur),nneed:Math.max(0,c.mon-nxt)}}
-function loanRows(){const t=sheet('대출 우대조건');if(!t)return [];const L=col(t,/대출/),n=col(t,/항목/),c=col(t,/조건/),k=col(t,/합산/),b=col(t,/기준/),d=col(t,/감면/),a=col(t,/자동/),s=col(t,/상태/),m=col(t,/메모/);
-  return t.rows.map(r=>({loan:String(r[L]||'').trim(),nm:String(r[n]||'').trim(),cond:String(r[c]||''),k:Math.max(1,num(r[k])||1),th:num(r[b]),cut:num(r[d]),auto:String(r[a]||'').trim(),st:String(r[s]||'').trim(),memo:String(r[m]||'')})).filter(x=>x.loan&&x.nm)}
+function loanRows(){const t=sheet('대출 우대조건');if(!t)return [];const L=col(t,/대출/),n=col(t,/항목/),c=col(t,/조건/),k=col(t,/합산/),b=col(t,/기준/),d=col(t,/감면/),a=col(t,/자동/),s=col(t,/상태/),m=col(t,/메모/),lg=col(t,/몇 달 뒤/);
+  return t.rows.map(r=>({lag:lg>=0?(num(r[lg])||1):1,loan:String(r[L]||'').trim(),nm:String(r[n]||'').trim(),cond:String(r[c]||''),k:Math.max(1,num(r[k])||1),th:num(r[b]),cut:num(r[d]),auto:String(r[a]||'').trim(),st:String(r[s]||'').trim(),memo:String(r[m]||'')})).filter(x=>x.loan&&x.nm)}
 let placeNote='';
 function placeRows(){const t=sheet('사용처 추천');if(!t)return [];const g=col(t,/묶음/),p=col(t,/사용처/),r=col(t,/추천/),c=col(t,/조건/),a=col(t,/못 채/),ap=col(t,/앱|멤버십/),w=col(t,/이유/),kw=col(t,/기록 키워드|키워드/);placeNote='';
   return t.rows.map(x=>({g:String(x[g]||'').trim(),place:String(x[p]||'').trim(),rec:String(x[r]||''),cond:c>=0?String(x[c]||'').trim():'',alt:a>=0?String(x[a]||''):'',app:ap>=0?String(x[ap]||''):'',why:w>=0?String(x[w]||''):'',kw:kw>=0?String(x[kw]||'').split(',').map(v=>v.trim()).filter(Boolean):[]})).filter(x=>{if(!x.place&&x.why){placeNote=x.why;return false}return x.place&&x.rec})}
@@ -823,38 +838,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
   const M3=calN(3,-1),kwHit=(k,x)=>/^분류:/.test(k)?x.cat===k.slice(3):/^결제:/.test(k)?rcPay(x.pay).includes(k.slice(3)):(rcNorm(k).length>=2&&rcNorm(x.memo).includes(rcNorm(k)));
   R.forEach(x=>{const rc=cardOf(x.rec),m=x.cond?met(x.cond):null;x.none=!!(rc&&rc.c.none);x.m=x.none?false:m;x.use=(x.none||m===false)&&x.alt?x.alt:x.rec;x.card=cardOf(x.use);x.avg=0});
   if(M3.length)for(const r of all){if(r.date<M3[0].s||r.date>M3[M3.length-1].e)continue;const a=CA.get(r),x=(a&&a.over&&R.find(x=>x.kw.some(k=>/^넘침:/.test(k)&&a.from.name.includes(k.slice(3).trim()))))||R.find(x=>x.kw.length&&x.kw.some(k=>!/^넘침:/.test(k)&&kwHit(k,r)));if(x)x.avg+=r.amt/M3.length}
-  // ① 카드 쓰는 순서: 급한 카드부터 = 남은 실적 ÷ 남은 기간(하루에 써야 할 돈)이 큰 순.
-  // 이번 달 안에 채워야 하는 카드(월 실적)는 이달 말까지, 2달 합산 카드(BLISS = IBK 금리)는 이번 기간을 채웠으면 다음 기간 끝(다음 달 말)까지로 나눔.
-  // 월 한도가 있는 카드(Ed2) → 아직 없는 카드 → 다 채운 카드(✓) → 쓸 곳만 정해진 카드(쿠팡 와우·ZERO처럼 채울 금액이 없는 카드, 번호 없음. 사용자 12/27) → 해지 카드 순으로 아래
-  const done=({c,s})=>!!c.mon&&!c.none&&!c.closing&&!s.need&&!(c.k>1&&s.nneed);
-  const nxD=mEnd(now,1).getDate();
-  const urg=({c,s})=>{if(!c.mon||c.none||c.closing)return null;if(s.need)return {need:s.need,days:left,end:mEnd(now,0)};if(c.k>1&&s.nneed)return {need:s.nneed,days:left+nxD,end:mEnd(now,1)};return null};
-  S.forEach(x=>{x.u=urg(x);if(x.u)x.u.day=x.u.need/x.u.days});
-  const rank=x=>x.c.closing?5:done(x)?3:x.c.none?2:x.u?0:x.c.cap>0?1:4;
-  const pr=S.slice().sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?b.u.day-a.u.day:0)||a.c.pri-b.c.pri);
-  const dayW=v=>{v=Math.round(v);return v>=9950?(v/1e4).toFixed(1).replace(/\.0$/,'')+'만':(Math.round(v/100)*100).toLocaleString('ko-KR')+'원'};
-  const md=d=>`${d.getMonth()+1}/${d.getDate()}`,nmS=c=>esc(c.name.replace(/\s*\(.*?\)/,''));
-  const act=pr.filter(x=>rank(x)===0),fix=[...pr.filter(x=>rank(x)===1&&x.s.thisM<x.c.cap),...pr.filter(x=>rank(x)===4)]; // fix = 채울 실적이 없을 때 먼저 쓸 카드
-  // 사용처 화면: 이달 안에 채워야 하는 가장 급한 월 실적 카드(U)가 있으면, 나중에 채워도 되는 카드(2달 합산 카드가 다음 기간만 남았거나 다 채운 카드)로 가던 곳을 채울 때까지 U로 안내
-  const U=act.find(x=>x.c.k===1&&x.u.end.getMonth()===now.getMonth())||null;
-  const flex=x=>!!x&&x!==U&&!!x.c.mon&&!x.c.none&&!x.c.closing&&(!x.u||x.u.end.getMonth()!==now.getMonth());
-  R.forEach(x=>{x.now=U&&flex(x.card)?U:null});
-  // 겹친 카드도 펼친 목록도 위에서부터 1번, 2번 … 순서. 이번 달 쓴 게 없는 해지 카드는 뺌(잔여 실적과 같음)
-  let no=0;
-  const OI=pr.filter(x=>!(x.c.closing&&!x.s.thisM)).map(x=>{const {c,s}=x;
-    let st='';if(c.mon){if(c.k>1){st=s.need?`${s.label} 실적 ${krw(s.need)} 남음 · ${mN(now,0)}/${mEnd(now,0).getDate()}까지`:(s.nneed?`${s.label}은 채웠어요(${mN(now,1)}월 혜택 확정). ${mN(now,2)}월 혜택은 ${s.nlabel} 합산이라 ${krw(s.nneed)} 더 써야 해요 · 이번 달에 쓴 돈도 들어가지만 ${mN(now,1)}월 말까지 나눠 채워도 돼요`:`${s.nlabel}까지 이미 채웠어요 · 이제 다른 카드 먼저`)}
-      else st=s.need?`이번 달 ${krw(s.need)} 남음 · 이달 안에 채워야 해요`:'이번 달 채웠어요 · 이제 다른 카드 먼저'}
-    if(!c.mon&&c.cap>0&&!c.none&&!c.closing)st=s.thisM<c.cap?`이번 달 ${krw(s.thisM)} / ${krw(c.cap)} · ${krw(c.cap-s.thisM)} 더 쓰면 적립 한도`:'이번 달 적립 한도까지 다 썼어요';
-    if(c.none)st='';
-    const mine=R.filter(x=>c.none?cardOf(x.rec)?.c===c:x.card?.c===c),gs=[...new Set(mine.map(x=>x.g))],av=mine.reduce((a,x)=>a+x.avg,0);
-    const plc=gs.length?`<p>${c.none?'만들면 쓸 곳':'쓸 곳'}: ${esc(gs.join(' · '))}${av>=5e3?` · 최근 3달 월 약 ${krw(av)}`:''}</p>`:'';
-    const r=rank(x),pn=r===3?'✓':r<=1?++no:'–';
-    const nm=cardShort(c.name),lab=pn==='–'?nm:`${pn} ${nm}`,g0=gauge(x),G=x.u?[`${krw(x.u.need)} 남음`,g0[1],g0[2],`${md(x.u.end)}까지`]:!c.mon&&!c.none&&!c.closing&&!(c.cap>0)?['쓸 곳 정해짐']:g0;
-    const det=(c.when?`<p>${esc(c.when)}</p>`:'')+(c.none?'<p>카드를 만들면 사용 금액이 자동으로 잡혀요. 그 전엔 대안 카드로</p>':'')+plc+(st?`<p${x.u?' class="on"':''}>${st}</p>`:'');
-    return {key:c.name,t:`<i>${pn}</i>${esc(nm)}`,s:esc(gs.length?gs.join(' · '):c.when||''),G,det:det&&`<div class="cu-tx">${det}</div>`,img:cuImg(c.name),lab,labR:G[0]}});
-  const hx=act[0]||fix[0];
-  let h=`<div data-cg="order">${cuHead(hx?'지금 먼저 쓸 카드':'카드 쓰는 순서',hx?nmS(hx.c):'먼저 채울 카드 없음','order')}<p class="note cu-nt">${act.length?`${md(act[0].u.end)}까지 <b>${krw(act[0].u.need)}</b> 남음`:'채워야 할 실적이 없어요'}</p>${cuHTML('order',OI)}</div>`;
-  // 대출 우대 계산(②·④에서 씀)
+  // 대출 우대 계산(①·②·④에서 씀)
   const loans=[...new Set(LR.map(x=>x.loan))];
   const sal=k=>fixed().filter(f=>/급여/.test(f.name)&&f.kind==='이체').reduce((a,f)=>a+f.amt,0)*k;
   // 감면 금액 = 잔액 × 감면 %p ÷ 12. 잔액: 탭의 '잔액' 칸 → 마통이면 '마통' 탭 사용액 → 대출 이름의 금액(예: '2억 8,500만', 한도는 빼고)
@@ -867,7 +851,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
     let val=null,ok=null,how='';
     if(/^카드:/.test(x.auto)){const t0=x.auto.slice(3).split(',').map(t=>t.trim()).filter(Boolean),toks=cardLink(t0),k=x.k,cc=C.find(c=>c.toks.some(t=>t0.includes(t)));
       val=all.filter(r=>r.date>=mStart(now,1-k)&&r.date<=mEnd(now,0)&&(cc?cardOwns(cc,r,CA):cardHit(toks,r.pay,r.ds))).reduce((a,r)=>a+r.amt,0);const ms=Array.from({length:k},(_,i)=>mN(now,1-k+i)+'월').join('+');
-      if(isNaN(x.th))how=`${ms} ${krw(val)} (기준 금액 칸이 비어 있어요)`;else{ok=val>=x.th;how=`${ms} ${krw(val)} / ${krw(x.th)}${ok?'':` · ${krw(x.th-val)} 남음`} → ${mN(now,1)}월 금리`}}
+      if(isNaN(x.th))how=`${ms} ${krw(val)} (기준 금액 칸이 비어 있어요)`;else{ok=val>=x.th;how=`${ms} ${krw(val)} / ${krw(x.th)}${ok?'':` · ${krw(x.th-val)} 남음`} → ${mN(now,x.lag)}월 금리`}}
     // '출금:하나카드 @하나 전전월': 카드 쓴 돈이 아니라 그 통장에서 1일~말일에 실제로 빠져나간 돈(입출금 탭). 전전월 = 이자를 내는 달의 두 달 전 실적이 그 달 금리에 적용
     else if(/^출금:/.test(x.auto)){const p=x.auto.match(/^출금:\s*(.+?)\s*@\s*(\S+)(?:\s+(전전월|전월))?\s*$/),B=p&&bankLog();
       if(!B||!B.rows.length)how='입출금 기록이 없어서 계산하지 못했어요';else if(!isNaN(x.th)){const o=p[3]==='전월'?1:2,f0=B.first,ln=[];
@@ -885,14 +869,59 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
   const cardLoans=c=>LI.filter(({x})=>{if(/^카드:/.test(x.auto)){const t0=x.auto.slice(3).split(',').map(t=>t.trim()).filter(Boolean);return C.find(d=>d.toks.some(t=>t0.includes(t)))===c}return false});
   // 같은 대출에서 카드 조건과 함께 채워지는 패키지 우대(자동 계산 없음, 항목·조건에 '카드')
   const cardPk=c=>{const L0=new Set(cardLoans(c).map(r=>r.x.loan));return LI.filter(({x})=>L0.has(x.loan)&&!x.auto&&/카드/.test(x.nm+x.cond))};
+  // ① 카드 쓰는 순서: 채우면 받는 돈(대출 금리 감면 + 카드 적립)과 더 쓸 돈, 기한을 같이 보고 cardPlan이 정함. 손으로 적은 우선순위는 안 씀
+  // 월 한도가 있는 카드(Ed2) → 아직 없는 카드 → 다 채운 카드(✓) → 쓸 곳만 정해진 카드(쿠팡 와우·ZERO처럼 채울 금액이 없는 카드, 번호 없음. 사용자 12/27) → 해지 카드 순으로 아래
+  const done=({c,s})=>!!c.mon&&!c.none&&!c.closing&&!s.need&&!(c.k>1&&s.nneed);
+  const nxD=mEnd(now,1).getDate();
+  // 순서를 정할 수 있는 지출 = 쿠팡·하이패스처럼 쓸 카드가 정해진 것과 네이버페이 한도 안쪽을 뺀 카드 지출. 최근 3달 중 가운데 값
+  const bare=c=>c.toks.map(t=>t.split('@')[0]),fixC=C.filter(c=>!c.mon&&!c.closing&&!(c.cap>0)),capC=C.filter(c=>c.cap>0),ordC=C.filter(c=>c.mon>0||c.closing);
+  const isCap=x=>capC.find(c=>cardHit(bare(c),x.pay)),isOrd=x=>!isCap(x)&&!fixC.some(c=>cardHit(bare(c),x.pay))&&ordC.some(c=>cardHit(bare(c),x.pay));
+  const past=all.filter(x=>x.date>=mStart(now,-3)&&x.date<=mEnd(now,-1)),mv=[1,2,3].map(i=>{const r=past.filter(x=>x.date>=mStart(now,-i)&&x.date<=mEnd(now,-i)),sm=f=>r.filter(f).reduce((a,x)=>a+x.amt,0);return sm(isOrd)+capC.reduce((a,c)=>a+Math.max(0,sm(x=>isCap(x)===c)-c.cap),0)}).filter(v=>v>0).sort((a,b)=>a-b);
+  const flow=mv.length?mv[mv.length>>1]:Infinity; // 지난 기록이 없으면 다 채울 수 있다고 봄
+  // 채우면 받는 돈: 카드에 걸린 대출 감면(지금 잔액 × 감면 폭, 함께 채워지는 패키지 포함) + 카드 적립(최근 3달 그곳에서 쓴 돈 × 율, 한도까지. '적립 계산' 칸이 없으면 혜택 칸 값)
+  // 유예 중인 조건은 o달 뒤(실적이 금리에 반영되는 달)에 유예가 안 덮는 날만큼만. 급여처럼 다른 방법으로 채우는 조건(하나 마통의 볼보 할부 출금)은 카드와 상관없어 안 들어감
+  const gEnd=r=>{const m=/유예/.test(r.x.st)&&r.x.st.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);return m?new Date(+m[1],m[2]-1,+m[3],23,59,59):null};
+  const gain=(c,o)=>{const L=cardLoans(c).concat(cardPk(c)).map(r=>{const g=gEnd(r),a=mStart(now,o+r.x.lag),z=mEnd(now,o+r.x.lag),f=!g||g<a?1:g>=z?0:(z.getDate()-g.getDate())/z.getDate();return {n:r.x.loan.replace(/\s*\(.*$/,''),v:r.mo*f}});
+    const by={};for(const l of L)by[l.n]=(by[l.n]||0)+l.v;
+    const pk=c.perk.length?c.perk.reduce((t,p)=>t+Math.min(p.max,p.rate*past.filter(x=>{const a=CA.get(x);return p.kw.some(k=>/^넘침:/.test(k)?a&&a.over&&a.from.name.includes(k.slice(3).trim()):isOrd(x)&&kwHit(k,x))}).reduce((t,x)=>t+Math.max(0,x.amt),0)/Math.max(1,mv.length)),0):c.val;
+    const P=Object.entries(by).map(([n,v])=>({n:n+' 금리',v})).concat({n:'카드 적립·할인',v:pk}).filter(x=>x.v>=50);return {v:P.reduce((a,x)=>a+x.v,0),P}};
+  S.forEach(x=>{const {c,s}=x;x.u=null;if(!c.mon||c.none||c.closing)return;const due=s.need?0:c.k>1&&s.nneed?1:-1;if(due<0)return;const need=due?s.nneed:s.need,days=left+(due?nxD:0);x.u={need,days,due,day:need/days,end:mEnd(now,due),...gain(c,due)}});
+  const plan=cardPlan(S.filter(x=>x.u).map(x=>({id:x,v:x.u.v,need:x.u.need,due:x.u.due})),S.filter(x=>x.c.mon>0&&x.c.k===1&&!x.c.none&&!x.c.closing).map(x=>({v:gain(x.c,1).v,need:x.c.mon})),flow*left/mEnd(now,0).getDate(),flow);
+  plan.forEach((p,i)=>Object.assign(p.id.u,{i,sel:p.sel,now:p.sel&&(!p.due||p.must>0)}));
+  const rank=x=>x.c.closing?5:done(x)?3:x.c.none?2:x.u?0:x.c.cap>0?1:4;
+  const pr=S.slice().sort((a,b)=>rank(a)-rank(b)||(rank(a)===0?a.u.i-b.u.i:0)||a.c.pri-b.c.pri);
+  const dayW=v=>{v=Math.round(v);return v>=9950?(v/1e4).toFixed(1).replace(/\.0$/,'')+'만':(Math.round(v/100)*100).toLocaleString('ko-KR')+'원'};
+  const md=d=>`${d.getMonth()+1}/${d.getDate()}`,nmS=c=>esc(c.name.replace(/\s*\(.*?\)/,''));
+  const act=pr.filter(x=>rank(x)===0),fix=[...pr.filter(x=>rank(x)===1&&x.s.thisM<x.c.cap),...pr.filter(x=>rank(x)===4)]; // fix = 채울 실적이 없을 때 먼저 쓸 카드
+  // 사용처 화면: 이번 달에 채울 1순위 카드(U)가 있으면, 이번 달에 더 안 써도 되는 카드(다 채웠거나 다음 달에 채워도 되거나 이번 달엔 못 채울 카드)로 가던 곳을 채울 때까지 U로 안내
+  const U=act.find(x=>x.u.now)||null;
+  const flex=x=>!!x&&x!==U&&!!x.c.mon&&!x.c.none&&!x.c.closing&&!(x.u&&x.u.now);
+  R.forEach(x=>{x.now=U&&flex(x.card)?U:null});
+  // 겹친 카드도 펼친 목록도 위에서부터 1번, 2번 … 순서. 이번 달 쓴 게 없는 해지 카드는 뺌(잔여 실적과 같음)
+  const hard=x=>!x.u.sel&&x.u.v>0; // 요즘 쓰는 속도로는 기한까지 못 채울 카드
+  let no=0;
+  const OI=pr.filter(x=>!(x.c.closing&&!x.s.thisM)).map(x=>{const {c,s}=x;
+    let st='';if(c.mon){if(c.k>1){st=s.need?`${s.label} 실적 ${krw(s.need)} 남음 · ${mN(now,0)}/${mEnd(now,0).getDate()}까지`:(s.nneed?`${s.label}은 채웠어요(${mN(now,1)}월 혜택 확정). ${mN(now,2)}월 혜택은 ${s.nlabel} 합산이라 ${krw(s.nneed)} 더 써야 해요 · 이번 달에 쓴 돈도 들어가지만 ${mN(now,1)}월 말까지 나눠 채워도 돼요`:`${s.nlabel}까지 이미 채웠어요 · 이제 다른 카드 먼저`)}
+      else st=s.need?`이번 달 ${krw(s.need)} 남음 · 이달 안에 채워야 해요`:'이번 달 채웠어요 · 이제 다른 카드 먼저'}
+    if(!c.mon&&c.cap>0&&!c.none&&!c.closing)st=s.thisM<c.cap?`이번 달 ${krw(s.thisM)} / ${krw(c.cap)} · ${krw(c.cap-s.thisM)} 더 쓰면 적립 한도`:'이번 달 적립 한도까지 다 썼어요';
+    if(c.none)st='';
+    const mine=R.filter(x=>c.none?cardOf(x.rec)?.c===c:x.card?.c===c),gs=[...new Set(mine.map(x=>x.g))],av=mine.reduce((a,x)=>a+x.avg,0);
+    const plc=gs.length?`<p>${c.none?'만들면 쓸 곳':'쓸 곳'}: ${esc(gs.join(' · '))}${av>=5e3?` · 최근 3달 월 약 ${krw(av)}`:''}</p>`:'';
+    const r=rank(x),pn=r===3?'✓':r<=1?++no:'–';
+    const nm=cardShort(c.name),lab=pn==='–'?nm:`${pn} ${nm}`,g0=gauge(x),G=x.u?[`${krw(x.u.need)} 남음`,g0[1],g0[2],`${md(x.u.end)}까지${hard(x)?' 어려움':''}`]:!c.mon&&!c.none&&!c.closing&&!(c.cap>0)?['쓸 곳 정해짐']:g0;
+    if(x.u)st+=`<br>채우면 월 약 ${won(x.u.v)} 이득${x.u.P.length?` (${x.u.P.map(p=>`${esc(p.n)} ${won(p.v)}`).join(' + ')})`:''} · 더 쓸 돈의 ${(x.u.v/x.u.need*100).toFixed(1)}%${!hard(x)?'':`<br>요즘 쓰는 속도로는 ${md(x.u.end)}까지 채우기 어려워서 맨 뒤로 뺐어요`}`;
+    const det=(c.when?`<p>${esc(c.when)}</p>`:'')+(c.none?'<p>카드를 만들면 사용 금액이 자동으로 잡혀요. 그 전엔 대안 카드로</p>':'')+plc+(st?`<p${x.u?' class="on"':''}>${st}</p>`:'');
+    return {key:c.name,t:`<i>${pn}</i>${esc(nm)}`,s:(x.u&&x.u.v>0?`<b class="cu-gv">채우면 월 ${won(x.u.v)}</b><br>`:'')+esc(gs.length?gs.join(' · '):c.when||''),G,det:det&&`<div class="cu-tx">${det}</div>`,img:cuImg(c.name),lab,labR:G[0]}});
+  const hx=act[0]||fix[0];
+  let h=`<div data-cg="order">${cuHead(hx?'지금 먼저 쓸 카드':'카드 쓰는 순서',hx?nmS(hx.c):'먼저 채울 카드 없음','order')}<p class="note cu-nt">${act.length?`${md(act[0].u.end)}까지 <b>${krw(act[0].u.need)}</b> 남음 · 채우면 월 약 <b>${won(act[0].u.v)}</b><br>${hard(act[0])?'요즘 쓰는 속도로는 채우기 어려워요':'더 쓸 돈에 비해 많이 받는 카드부터예요'}`:'채워야 할 실적이 없어요'}</p>${cuHTML('order',OI)}</div>`;
   const lnTag=r=>r.grace||(r.ok===true?'충족':r.ok===false?'미충족':(r.x.st||'확인 필요'));
   const lnShort=l=>esc(l.replace(/\s*\(.*$/,''));
   const cardLoanHTML=c=>{const A=cardLoans(c),P=cardPk(c);if(!A.length)return '';const R=A.concat(P),tot=R.reduce((a,r)=>a+r.mo,0),got=R.filter(r=>r.ok===true).reduce((a,r)=>a+r.mo,0);
     return `<div class="cd-ln"><div class="cd-ln-h"><span>대출 금리 감면</span>${tot?`<b>월 약 ${won(tot)}</b><small>연 약 ${won(tot*12)}</small>`:''}</div><ul>`+R.map(r=>`<li><div class="l"><small>${lnShort(r.x.loan)}${P.includes(r)?' · 함께 채워짐':''}</small><span>${esc(r.x.nm)} −${r.x.cut}%p</span></div><div class="r">${r.mo?`<b>월 ${won(r.mo)}</b>`:''}<em class="${r.ok===true?'ok':r.ok===false?'no':''}">${esc(lnTag(r))}</em></div></li>`).join('')+`</ul>${got<tot?`<p>${got?`지금 받는 건 월 약 ${won(got)}, `:''}실적을 채우면 월 약 ${won(tot-got)} 더 아껴요</p>`:''}</div>`};
   // ② 카드별 잔여실적
-  // 실적 더 채워야 하는 카드 먼저(채우면 받는 혜택 큰 순), 채운 카드·조건 없는 카드는 아래로
+  // 실적 더 채워야 하는 카드 먼저(① 쓰는 순서와 같은 순서), 채운 카드·조건 없는 카드는 아래로
   const rem=({c,s})=>!c.mon||c.none?0:(c.k>1?(s.need||s.nneed):s.need);
-  const SS=S.slice().sort((a,b)=>(rem(b)>0)-(rem(a)>0)||b.c.val-a.c.val||a.c.pri-b.c.pri);
+  const SS=S.slice().sort((a,b)=>(rem(b)>0)-(rem(a)>0)||pr.indexOf(a)-pr.indexOf(b));
   // 카드 펼침(cuMount): 겹친 카드 → 세로 카드 목록. 목록 줄을 누르면 카드별 자세한 내용(body)이 펼쳐짐. 이번 달 쓴 게 없는 해지 카드는 뺌
   const mRows=all.filter(x=>x.date>=mStart(now,0)&&x.date<=mEnd(now,0)),mTot=mRows.reduce((a,x)=>a+x.amt,0),etc=mRows.filter(x=>!C.some(c=>cardOwns(c,x,CA))).reduce((a,x)=>a+x.amt,0);
   const CI=SS.filter(({c,s})=>!(c.closing&&!s.thisM)).map(({c,s})=>{
