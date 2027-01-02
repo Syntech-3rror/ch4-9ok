@@ -911,7 +911,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
     const nm=cardShort(c.name),lab=pn==='–'?nm:`${pn} ${nm}`,g0=gauge(x),G=x.u?[`${krw(x.u.need)} 남음`,g0[1],g0[2],`${md(x.u.end)}까지${hard(x)?' 어려움':''}`]:!c.mon&&!c.none&&!c.closing&&!(c.cap>0)?['쓸 곳 정해짐']:g0;
     if(x.u)st+=`<br>채우면 월 약 ${won(x.u.v)} 이득${x.u.P.length?` (${x.u.P.map(p=>`${esc(p.n)} ${won(p.v)}`).join(' + ')})`:''} · 더 쓸 돈의 ${(x.u.v/x.u.need*100).toFixed(1)}%${!hard(x)?'':`<br>요즘 쓰는 속도로는 ${md(x.u.end)}까지 채우기 어려워서 맨 뒤로 뺐어요`}`;
     const det=(c.when?`<p>${esc(c.when)}</p>`:'')+(c.none?'<p>카드를 만들면 사용 금액이 자동으로 잡혀요. 그 전엔 대안 카드로</p>':'')+plc+(st?`<p${x.u?' class="on"':''}>${st}</p>`:'');
-    return {key:c.name,t:`<i>${pn}</i>${esc(nm)}`,s:(x.u&&x.u.v>0?`<b class="cu-gv">채우면 월 ${won(x.u.v)}</b><br>`:'')+esc(gs.length?gs.join(' · '):c.when||''),G,det:det&&`<div class="cu-tx">${det}</div>`,img:cuImg(c.name),lab,labR:G[0]}});
+    return {key:c.name,t:`<i>${pn}</i>${esc(nm)}`,s:(x.u&&x.u.v>0?`<span class="cu-gv">채우면 월 ${won(x.u.v)}</span> · `:'')+esc(gs.length?gs.join(' · '):c.when||''),G,det:det&&`<div class="cu-tx">${det}</div>`,img:cuImg(c.name),lab,labR:G[0]}});
   const hx=act[0]||fix[0];
   let h=`<div data-cg="order">${cuHead(hx?'지금 먼저 쓸 카드':'카드 쓰는 순서',hx?nmS(hx.c):'먼저 채울 카드 없음','order')}<p class="note cu-nt">${act.length?`${md(act[0].u.end)}까지 <b>${krw(act[0].u.need)}</b> 남음 · 채우면 월 약 <b>${won(act[0].u.v)}</b><br>${hard(act[0])?'요즘 쓰는 속도로는 채우기 어려워요':'더 쓸 돈에 비해 많이 받는 카드부터예요'}`:'채워야 할 실적이 없어요'}</p>${cuHTML('order',OI)}</div>`;
   const lnTag=r=>r.grace||(r.ok===true?'충족':r.ok===false?'미충족':(r.x.st||'확인 필요'));
