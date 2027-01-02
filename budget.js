@@ -277,7 +277,7 @@ function bankRows(){if(BK.d===data&&BK.rows)return BK.rows.map(x=>({...x}));cons
   const first=b.reduce((a,x)=>!a||x.ds<a?x.ds:a,''),o=first?old.filter(x=>x.ds<first):old,oldLast=o.reduce((a,x)=>x.ds>a?x.ds:a,'');
   BK.d=data;BK.rows=b.concat(o);BK.gap=oldLast&&first?Math.round((pd(first)-pd(oldLast))/864e5):0;BK.oldLast=oldLast;BK.first=first;return BK.rows.map(x=>({...x}))}
 // '고정' 열(사용자 12/21: 필수 분류는 최근 3개월 평균 그대로)에 값(O 등)이 있으면 비중으로 안 나누고 B열 금액 그대로 씀
-function budgets(){const t=sheet('예산');if(!t)return [];const ci=col(t,/분류/),ai=col(t,/예산/),fi=col(t,/고정/);return t.rows.map(r=>({cat:catN(String(r[ci])),amt:num(r[ai]),fixed:fi>=0&&/^(o|ㅇ|○|●|y|yes|true|고정|필수|1|✓|v)$/i.test(String(r[fi]??'').trim())})).filter(x=>x.cat&&!isNaN(x.amt))}
+function budgets(){const t=sheet('예산');if(!t)return [];const ci=col(t,/분류/),ai=col(t,/예산/),fi=col(t,/고정/),hi=col(t,/미리\s*빼기/);return t.rows.map(r=>({cat:catN(String(r[ci])),amt:num(r[ai]),hold:hi>=0&&/^(o|ㅇ|○|●|y|yes|true|1|✓|v)$/i.test(String(r[hi]??'').trim()),fixed:fi>=0&&/^(o|ㅇ|○|●|y|yes|true|고정|필수|1|✓|v)$/i.test(String(r[fi]??'').trim())})).filter(x=>x.cat&&!isNaN(x.amt))}
 // 고정지출 탭. 선택 열: 기준월(명세서)=금액이 몇 월 청구분인지, 자동 추정='카드:키워드'(지출 탭으로 청구액 추정), 기록 키워드=지출 탭에도 찍히는 고정비(이중 계산 방지), 더하기(원)=지출 탭에 안 찍히는 할부 등
 function fixed(){const t=sheet('고정지출');if(!t)return [];const ni=col(t,/이름/),di=col(t,/일\)?$/),ai=col(t,/금액/),ki=col(t,/구분/),ci=col(t,/계좌/),mi=col(t,/기준월/),ui=col(t,/자동/),wi=col(t,/기록 키워드/),pi=col(t,/더하기/),xi=col(t,/확인 키워드/),mm=col(t,/메모/);
   const g=(r,i)=>i>=0?String(r[i]??'').trim():'';
@@ -1290,8 +1290,10 @@ function moneyFlow(P,FB){const pr=planRows();if(!pr||!FB)return null;const ym=ym
   const lent=(()=>{const t=sheet('적립 계산'),k=t?col(t,/구분/):-1,n=t?col(t,/항목/):-1,c=t?col(t,/확인 키워드/):-1;if(!L||c<0)return [];
     return t.rows.filter(r=>String(r[k]).trim()==='빌려준 돈'&&String(r[c]??'').trim()).map(r=>{const al=parseRule(r[c]).alts,h=L.rows.filter(x=>x.date>=P.s&&x.date<=P.e&&al.some(o=>ruleHitX(o,x)));return {name:String(r[n]),amt:h.reduce((a,x)=>a-x.amt,0),sub:h.map(x=>({name:'보낸 돈',amt:-x.amt,st:'ok',on:[x.date]}))}})})();
   const out=[{name:'생활비',amt:FB.spent},{name:'고정비',amt:fix.reduce((a,x)=>a+x.amt,0),sub:fix},{name:'할부·정기결제',amt:FB.recAct},{name:'주식 모으기',amt:inv.amt,sub:inv.sub},...lent,{name:'세금',amt:FB.sepSp},...FB.pots.map(p=>({name:p.cat,amt:p.spent}))].filter((o,i)=>!i||o.amt);
-  const got=inn.filter(x=>x.st!=='late').reduce((a,x)=>a+x.amt,0),spent=out.reduce((a,x)=>a+x.amt,0);
-  return {inn,out,got,spent,left:got-spent}}
+  // 미리 빼기(사용자 2027-01-02): 시트 '예산' 탭 '미리 빼기' 열이 O인 분류는 이번 달 예산에서 아직 안 쓴 만큼을 남은 돈에서 먼저 뺌. 다 쓰면 0, 지난달은 실제 쓴 돈만. 할부·정기결제 몫은 위에서 이미 셌으니 예산에서 뺌(catBudgets와 같음)
+  const pc=new Set(FB.pots.map(p=>p.cat)),hold=t0<P.s||t0>P.e?[]:budgets().filter(b=>b.hold&&!sepCat(b.cat)&&!pc.has(b.cat)).map(b=>{const rc=Object.values(FB.rec).filter(r=>catN(String(r.cat||''))===b.cat).reduce((a,r)=>a+r.amt,0),u=FB.used.filter(x=>x.cat===b.cat).reduce((a,x)=>a+x.amt,0),bud=Math.max(0,b.amt-rc);return {name:`${b.cat} 남은 예산`,bud,used:u,amt:Math.min(bud,Math.max(0,bud-u))}}).filter(x=>x.amt>0);
+  const got=inn.filter(x=>x.st!=='late').reduce((a,x)=>a+x.amt,0),spent=out.reduce((a,x)=>a+x.amt,0),held=hold.reduce((a,x)=>a+x.amt,0);
+  return {inn,out,got,spent,hold,held,left:got-spent-held}}
 
 // 주식 잔액(사용자 12/24): 이번 달은 지금 잔액(투자 탭 '평가액 합계'와 같은 값, 현재가를 새로 받으면 같이 바뀜), 지난달은 시트 '주식 월말 잔액' 탭(날짜·증권사·종목·산 돈(원)·평가금액(원))에서 그 달 말에 가장 가까운 기록
 // 그 달 첫날 ~ 마지막 날 + 7일 안의 날짜만 봄. 없으면 금액을 짐작하지 않고 '기록 없음'. '합계' 줄이 있으면 그 금액이 합계(종목을 모르거나 반올림한 기록)
@@ -1427,18 +1429,20 @@ function render(){
   const unit=t=>esc(t).replace(/(\d)(억|만|원|일|건)/g,'$1<em class="u">$2</em>'),dl=a=>[...new Set(a.map(md))].join('·'),stT=x=>x.st==='ok'?`${dl(x.on)} 들어옴`:x.st==='wait'?`${md(x.due)} 예정`:x.st==='late'?`${md(x.due)} 예정이었는데 들어온 기록 없음 · 합계에서 뺌`:'계획 금액(입금 기록으로 확인 못 함)';
   // 만 단위로 보이는 숫자끼리 빼도 맞게(658만 − 653만 = 5만) 큰 글씨는 반올림한 값끼리 뺌. 원 단위 정확한 값은 펼친 계산에
   const subT=x=>x.st==='ok'?(x.n?`${x.n}번 보냄`:`${dl(x.on)} 나감`):x.st==='wait'?`${md(x.due)} 예정`:x.st==='none'?`${md(x.due)} 예정이었는데 나간 기록 없음`:'정해 둔 금액';
-  const mfFig=()=>{const r4=v=>Math.round(v/1e4)*1e4,ml=Math.abs(MF.left)>=1e4?r4(MF.got)-r4(MF.spent):MF.left,toD=e=>{const d=e.target.closest('.mom')&&$('momd')||$('flowd');d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})},G=[...new Set(MF.inn.filter(x=>x.st!=='late').map(x=>x.name))].map(n=>{const a=MF.inn.filter(x=>x.name===n&&x.st!=='late'),w=a.find(x=>x.st==='wait');return `<span${/엄마|어머니/.test(n)?' class="mom"':''}>${esc(n)} ${krw(a.reduce((t,x)=>t+x.amt,0))}${w?`(${md(w.due)} 예정)`:a.some(x=>x.st==='plan')?'(계획)':''}</span>`}),late=MF.inn.filter(x=>x.st==='late');
+  const mfFig=()=>{const r4=v=>Math.round(v/1e4)*1e4,ml=Math.abs(MF.left)>=1e4?r4(MF.got)-r4(MF.spent)-r4(MF.held):MF.left,toD=e=>{const d=e.target.closest('.mom')&&$('momd')||$('flowd');d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})},G=[...new Set(MF.inn.filter(x=>x.st!=='late').map(x=>x.name))].map(n=>{const a=MF.inn.filter(x=>x.name===n&&x.st!=='late'),w=a.find(x=>x.st==='wait');return `<span${/엄마|어머니/.test(n)?' class="mom"':''}>${esc(n)} ${krw(a.reduce((t,x)=>t+x.amt,0))}${w?`(${md(w.due)} 예정)`:a.some(x=>x.st==='plan')?'(계획)':''}</span>`}),late=MF.inn.filter(x=>x.st==='late');
     const c={'생활비':'#f0803c','고정비':'light-dark(#56636f,#8996a3)','할부·정기결제':'var(--l3)','주식 모으기':'#2b72d8','세금':'#a34d2a'},ex=['#17b592','#eda90f','#ec86b4'],ord=o=>({'고정비':0,'할부·정기결제':1,'주식 모으기':2,'생활비':3})[o.name]??2.5;let e=0;
     const bl=budget>0?`생활비 예산 ${krw(budget)}의 <b>${Math.round(spent/budget*100)}%</b> 썼어요${offset===0?` · ${daysLeft}일 남음 · 하루 ${krw(Math.max(0,(budget-spent)/Math.max(1,daysLeft)))}`:''}`:'고정비를 빼면 생활비 예산이 없어요';
     const items=[{c:'light-dark(#c3cad1,#46505b)',v:MF.got,n:'받은 돈',s:G.join(', '),t:'+'+krw(MF.got),tap:toD},
       ...MF.out.slice().sort((a,b)=>ord(a)-ord(b)).map(o=>{const b=o.name==='생활비',N=[...(o.sub||[])].sort((x,y)=>y.amt-x.amt);return {c:c[o.name]||ex[e++%3],v:o.amt,n:esc(o.name),s:b&&budget>0?`예산 ${krw(budget)}의 ${Math.round(spent/budget*100)}%`:N.map(x=>`${esc(x.name)} ${krw(x.amt)}`).join(', '),t:(o.amt<0?'+':'−')+krw(Math.abs(o.amt)),tap:toD}}),
-      {c:'var(--q)',v:MF.left,n:MF.left<0?'모자란 돈':'남은 돈',s:`${krw(MF.got)} − ${krw(MF.spent)}`,t:`<i class="${MF.left<0?'up':''}">${krw(ml)}</i>`,tap:toD}];
-    return {hd:[`${tm} 남은 돈`,`<span class="${MF.left<0?'up':''}">${unit(krw(ml))}</span>`],nt:`받은 돈 <b>${krw(MF.got)}</b> − 쓴 돈 <b>${krw(MF.spent)}</b>${late.map(x=>`<br><span class="neg">${esc(x.name)} ${krw(x.amt)} ${offset===0?'아직 ':''}안 들어옴</span>`).join('')}`,fig:'flow',items,bl}};
+      ...MF.hold.map(h=>({c:ex[e++%3],v:h.amt,n:esc(h.name),s:`예산 ${krw(h.bud)} 중 ${krw(h.used)} 씀`,t:'−'+krw(h.amt),tap:toD})),
+      {c:'var(--q)',v:MF.left,n:MF.left<0?'모자란 돈':'남은 돈',s:`${krw(MF.got)} − ${krw(MF.spent)}${MF.held?` − ${krw(MF.held)}`:''}`,t:`<i class="${MF.left<0?'up':''}">${krw(ml)}</i>`,tap:toD}];
+    return {hd:[`${tm} 남은 돈`,`<span class="${MF.left<0?'up':''}">${unit(krw(ml))}</span>`],nt:`받은 돈 <b>${krw(MF.got)}</b> − 쓴 돈 <b>${krw(MF.spent)}</b>${MF.hold.map(h=>` − ${esc(h.name)} <b>${krw(h.amt)}</b>`).join('')}${late.map(x=>`<br><span class="neg">${esc(x.name)} ${krw(x.amt)} ${offset===0?'아직 ':''}안 들어옴</span>`).join('')}`,fig:'flow',items,bl}};
   const mfTop=()=>`<div class="mf-x"><p class="mf-b">${MG.bl}</p>${MS?momD():''}${stkD()}</div>`,MG=MF?mfFig():null;
   const flowD=()=>`<details class="fb lt" id="flowd"><summary>받은 돈 − 쓴 돈 계산 보기</summary>
-      <p class="lt-eq">받은 돈 <b>${won(MF.got)}</b> − 쓴 돈 <b>${won(MF.spent)}</b> = 남은 돈 <b class="${MF.left<0?'neg':''}">${won(MF.left)}</b></p>
+      <p class="lt-eq">받은 돈 <b>${won(MF.got)}</b> − 쓴 돈 <b>${won(MF.spent)}</b>${MF.hold.map(h=>` − ${esc(h.name)} <b>${won(h.amt)}</b>`).join('')} = 남은 돈 <b class="${MF.left<0?'neg':''}">${won(MF.left)}</b></p>
       <p class="uf-h">받은 돈</p><ul>${MF.inn.map(x=>`<li><span>${esc(x.name)}<small class="${x.st==='late'?'neg':''}">${stT(x)}</small></span><b>${won(x.amt)}</b></li>`).join('')}</ul>
       <p class="uf-h">쓴 돈</p><ul>${MF.out.map(o=>`<li><span>${esc(o.name)}</span><b>${won(o.amt)}</b></li>${(o.sub||[]).map(x=>`<li class="sub"><span>${esc(x.name)}<small class="${x.st==='none'?'neg':''}">${subT(x)}</small></span><b>${won(x.amt)}</b></li>`).join('')}`).join('')}</ul>
+      ${MF.hold.length?`<p class="uf-h">미리 빼 둔 예산</p><ul>${MF.hold.map(h=>`<li><span>${esc(h.name)}<small>예산 ${krw(h.bud)} 중 ${krw(h.used)} 씀</small></span><b>${won(h.amt)}</b></li>`).join('')}</ul>`:''}
       <p class="note">고정비와 주식은 통장에서 실제 나간 기록으로 계산해요.${offset===0?' 이번 달에 아직 안 나간 것은 예정 금액으로 넣었어요.':''} '정해 둔 금액'은 입출금 기록으로 확인하지 못한 것이에요. 생활비는 카드·계좌 지출 기록이라 카드값은 따로 더하지 않아요.</p></details>`;
   // 엄마 분담금 남은 잔액: 어느 달을 보고 있어도 오늘 기준. 줄을 누르거나 받은 돈의 '엄마 분담금'을 누르면 달마다 표가 펼쳐짐
   const MS=momShare(),ymT=y=>`${y.slice(2,4)}년 ${+y.slice(5)}월`,momD=()=>`<details class="fb lt" id="momd"><summary><span>엄마 분담금 ${MS.left<0?'더 받은 돈':'남은 잔액'}</span><b>${krw(Math.abs(MS.left))}</b></summary>
