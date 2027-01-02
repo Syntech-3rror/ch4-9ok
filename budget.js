@@ -773,7 +773,18 @@ function anRank(D){const g={};for(const x of D.sp){const k=anNorm(x.memo)||x.cat
 
 // ── 카드 탭: 카드별 잔여실적(시트 '카드 실적'), 대출별 우대조건(시트 '대출 우대조건'), 카드 쓰는 순서 ──
 // '적립 계산' 칸: '5% 주유,홈플러스 최대 20000 / 10% GS25,씨유 최대 6000' = 실적을 채워야 받는 카드 적립·할인(율, 쓸 곳 키워드, 한 달 최대 원)
-const cardPerk=v=>String(v||'').split('/').map(t=>t.trim().match(/^([\d.]+)\s*%\s*(.+?)\s*최대\s*([\d,]+)/)).filter(Boolean).map(m=>({rate:+m[1]/100,kw:m[2].split(',').map(k=>k.trim()).filter(Boolean),max:+m[3].replace(/,/g,'')}));
+const cardPerk=v=>String(v||'').split('/').map(t=>t.trim().match(/^([\d.]+)\s*%\s*(.+?)\s*최대\s*([\d,]+)(?:\s*건당\s*([\d,]+))?/)).filter(Boolean).map(m=>({rate:+m[1]/100,kw:m[2].split(',').map(k=>k.trim()).filter(Boolean),max:+m[3].replace(/,/g,''),per:m[4]?+m[4].replace(/,/g,''):Infinity})); // '건당 50000' = 한 건에 그 금액까지만 할인
+// '실적 제외' 칸: '100% 적립 / 100% 분류:세금' = 적립·할인받은 결제(적립 계산 칸의 가게)의 몇 %, 분류·가게 키워드의 몇 %가 실적에서 빠지는지. '보장~2027-01' = 그 달까지는 지난달 실적 없이도 할인받음(새 카드)
+const cardEx=v=>{const t=String(v||''),L=t.split('/').map(q=>q.trim().match(/^([\d.]+)\s*%\s*(.+)$/)).filter(Boolean).map(m=>({r:Math.min(1,+m[1]/100),kw:m[2].split(',').map(k=>k.trim()).filter(Boolean)}));return {perk:L.find(x=>x.kw[0]==='적립')?.r||0,kw:L.filter(x=>x.kw[0]!=='적립'),sure:(t.match(/보장\s*~\s*(\d{4}-\d{2})/)||[])[1]||''}};
+const kwHit=(k,x)=>/^분류:/.test(k)?x.cat===k.slice(3):/^결제:/.test(k)?rcPay(x.pay).includes(k.slice(3)):(rcNorm(k).length>=2&&rcNorm(x.memo).includes(rcNorm(k)));
+const perkHit=(p,x,a)=>p.kw.some(k=>/^넘침:/.test(k)?!!(a&&a.over&&a.from.name.includes(k.slice(3).trim())):!(a&&a.over)&&kwHit(k,x));
+// 실적에서 빠지는 금액(결제 → 원). 적립·할인은 지난달 실적을 채운 달에만, 한 달 한도를 다 쓸 때까지만 받으니 그 결제만 뺌
+function cardExcl(c,all,now,A){const E=new Map();if(!c.mon||!c.ex||!(c.ex.perk||c.ex.kw.length))return E;let met=null;
+  for(let i=-4;i<=0;i++){const s=mStart(now,i),e=mEnd(now,i),ym=`${s.getFullYear()}-${String(s.getMonth()+1).padStart(2,'0')}`,R=all.filter(x=>x.date>=s&&x.date<=e&&cardOwns(c,x,A)).sort((a,b)=>a.date-b.date||(a.time||'').localeCompare(b.time||'')),cum=c.perk.map(()=>0);
+    for(const x of R){if(!(x.amt>0))continue;const k=c.ex.kw.find(k=>k.kw.some(w=>kwHit(w,x)));if(k){E.set(x,x.amt*k.r);continue}
+      if(!c.ex.perk||!(met||c.ex.sure&&ym<=c.ex.sure))continue;const j=c.perk.findIndex(p=>perkHit(p,x,A&&A.get(x)));if(j<0||cum[j]>=c.perk[j].max)continue;cum[j]+=Math.min(x.amt,c.perk[j].per)*c.perk[j].rate;E.set(x,x.amt*c.ex.perk)}
+    met=R.reduce((t,x)=>t+x.amt-(E.get(x)||0),0)>=c.mon}
+  return E}
 // 카드 쓰는 순서 정하기. 기준은 하나: '못 채우면 잃는 돈'을 가장 줄이는 순서.
 // items: {id, v: 채우면 받는 돈(원/월), need: 더 쓸 돈, due: 0=이번 달 말까지 / 1=다음 달 말까지}, later: 다음 달에 새로 채울 월 실적 [{v,need}], c0·c1: 이번 달 남은 날·다음 달에 이 카드들로 쓸 수 있는 돈(최근 기록으로 어림)
 // ① 쓸 돈 안에서 다 채울 수 있는 카드 묶음 중 받는 돈의 합이 가장 큰 묶음을 고름(월말에 못 채울 카드에 돈을 흘리지 않게)
@@ -787,8 +798,8 @@ function cardPlan(items,later,c0,c1){const A=[...items.map(x=>({...x,it:true})),
   for(const x of out.filter(x=>x.due===1&&x.sel).sort((p,q)=>p.v/p.need-q.v/q.need)){x.must=Math.max(0,x.need-Math.max(0,room));room-=x.need}
   const g=x=>!x.sel?2:x.due===0||x.must>0?0:1;
   return out.sort((p,q)=>g(p)-g(q)||q.v/q.need-p.v/p.need||p.need-q.need)}
-function cardRows(){const t=sheet('카드 실적');if(!t)return [];const n=col(t,/카드/),p=col(t,/결제/),m=col(t,/기준 금액|월 목표/),k=col(t,/합산/),y=col(t,/연 목표/),o=col(t,/혜택|메모/),q=col(t,/우선/),w=col(t,/이럴/),v=col(t,/원\/월/),cp=col(t,/월 한도/),ov=col(t,/넘으면/),pc=col(t,/^적립 계산/);
-  return t.rows.map(r=>({name:String(r[n]||'').trim(),toks:String(r[p]||'').split(',').map(x=>x.trim()).filter(Boolean),mon:num(r[m])||0,k:Math.max(1,num(r[k])||1),yr:num(r[y])||0,memo:o>=0?String(r[o]||''):'',pri:q>=0?(num(r[q])||9):9,when:w>=0?String(r[w]||''):'',val:v>=0?(num(r[v])||0):0,cap:cp>=0?(num(r[cp])||0):0,over:ov>=0?String(r[ov]||'').trim():'',perk:pc>=0?cardPerk(r[pc]):[]})).filter(x=>x.name&&x.toks.length).map((x,_,A)=>cardOwn(x,A))}
+function cardRows(){const t=sheet('카드 실적');if(!t)return [];const n=col(t,/카드/),p=col(t,/결제/),m=col(t,/기준 금액|월 목표/),k=col(t,/합산/),y=col(t,/연 목표/),o=col(t,/혜택|메모/),q=col(t,/우선/),w=col(t,/이럴/),v=col(t,/원\/월/),cp=col(t,/월 한도/),ov=col(t,/넘으면/),pc=col(t,/^적립 계산/),xc=col(t,/^실적 제외/);
+  return t.rows.map(r=>({name:String(r[n]||'').trim(),toks:String(r[p]||'').split(',').map(x=>x.trim()).filter(Boolean),mon:num(r[m])||0,k:Math.max(1,num(r[k])||1),yr:num(r[y])||0,memo:o>=0?String(r[o]||''):'',pri:q>=0?(num(r[q])||9):9,when:w>=0?String(r[w]||''):'',val:v>=0?(num(r[v])||0):0,cap:cp>=0?(num(r[cp])||0):0,over:ov>=0?String(r[ov]||'').trim():'',perk:pc>=0?cardPerk(r[pc]):[],ex:xc>=0?cardEx(r[xc]):null})).filter(x=>x.name&&x.toks.length).map((x,_,A)=>cardOwn(x,A))}
 // 이름에 '아직 없음'이 있는 카드: 기록에 그 카드 결제수단이 처음 나타나면 알아서 연결(다른 카드 줄에 안 걸리는 같은 브랜드 신용카드 이름이 하나뿐일 때)하고 '아직 없음'을 뗌
 function cardOwn(c,A){if(/해지/.test(c.name))return {...c,closing:/해지\s*됨|해지함/.test(c.name)?'해지됨':'해지 예정',mon:0,yr:0,val:0,pri:99};if(!/아직\s*없음/.test(c.name))return c;const XR=exclRules(),c6=(()=>{const d=new Date();d.setMonth(d.getMonth()-6);return d.toISOString().slice(0,10)})(),pays=[...new Set(rawSpend().filter(x=>x.ds>=c6&&!XR.some(r=>ruleHit(r,x))).map(x=>rcPay(x.pay).replace(/ · 알림$/,'').trim()).filter(Boolean))];
   const brand=c.name.split(/\s/)[0].replace(/카드$/,''),hit=pays.filter(p=>cardHit(c.toks,p));
@@ -812,12 +823,13 @@ function cardAssign(all,C){const A=new Map();for(const c of C){if(!(c.cap>0))con
   return A}
 const cardOwns=(c,x,A)=>{const a=A&&A.get(x);return a?a.card===c:cardHit(c.toks,x.pay,x.ds)};
 function cardStat(c,all,now,A){ // 지금 기간(지난 k-1달+이번 달)과 다음 기간(이번 달~다음 달)
-  const sum=(s,e)=>all.filter(x=>x.date>=s&&x.date<=e&&cardOwns(c,x,A)).reduce((a,x)=>a+x.amt,0);
-  const thisM=sum(mStart(now,0),mEnd(now,0)),cur=sum(mStart(now,1-c.k),mEnd(now,0)),prev=sum(mStart(now,-c.k),mEnd(now,-1));
+  // thisM = 이번 달 쓴 돈 그대로, 나머지는 실적(카드사가 실적에서 빼는 결제는 뺌). ex = 이번 기간에 뺀 금액
+  const E=cardExcl(c,all,now,A),sum=(s,e,raw)=>all.filter(x=>x.date>=s&&x.date<=e&&cardOwns(c,x,A)).reduce((a,x)=>a+x.amt-(raw?0:E.get(x)||0),0);
+  const thisM=sum(mStart(now,0),mEnd(now,0),true),ex=sum(mStart(now,1-c.k),mEnd(now,0),true)-sum(mStart(now,1-c.k),mEnd(now,0)),cur=sum(mStart(now,1-c.k),mEnd(now,0)),prev=sum(mStart(now,-c.k),mEnd(now,-1));
   const nxt=c.k>1?sum(mStart(now,2-c.k),mEnd(now,0)):0,yr=c.yr?sum(new Date(now.getFullYear(),0,1),mEnd(now,0)):0;
   const label=c.k>1?Array.from({length:c.k},(_,i)=>mN(now,1-c.k+i)+'월').join('+'):mN(now,0)+'월';
   const nlabel=c.k>1?Array.from({length:c.k},(_,i)=>mN(now,2-c.k+i)+'월').join('+'):'';
-  return {thisM,cur,prev,nxt,yr,label,nlabel,need:Math.max(0,c.mon-cur),nneed:Math.max(0,c.mon-nxt)}}
+  return {thisM,ex,cur,prev,nxt,yr,label,nlabel,need:Math.max(0,c.mon-cur),nneed:Math.max(0,c.mon-nxt)}}
 function loanRows(){const t=sheet('대출 우대조건');if(!t)return [];const L=col(t,/대출/),n=col(t,/항목/),c=col(t,/조건/),k=col(t,/합산/),b=col(t,/기준/),d=col(t,/감면/),a=col(t,/자동/),s=col(t,/상태/),m=col(t,/메모/),lg=col(t,/몇 달 뒤/);
   return t.rows.map(r=>({lag:lg>=0?(num(r[lg])||1):1,loan:String(r[L]||'').trim(),nm:String(r[n]||'').trim(),cond:String(r[c]||''),k:Math.max(1,num(r[k])||1),th:num(r[b]),cut:num(r[d]),auto:String(r[a]||'').trim(),st:String(r[s]||'').trim(),memo:String(r[m]||'')})).filter(x=>x.loan&&x.nm)}
 let placeNote='';
@@ -835,7 +847,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
   // 사용처 추천: 어느 카드로 낼지(조건 카드 실적·카드 있음 여부) + 최근 3달 기록으로 월평균(한 결제는 시트 위쪽 줄 하나에만 셈)
   const R=placeRows(),met=nm=>{const c=S.find(x=>x.c.name.includes(nm)||nm.includes(cardShort(x.c.name)));if(!c)return null;if(c.c.none||c.c.closing)return false;if(!c.c.mon)return null;return c.c.k>1?c.s.cur>=c.c.mon:c.s.prev>=c.c.mon};
   const cardOf=t=>{t=String(t||'').toLowerCase();const L=S.filter(x=>!x.c.closing);return L.find(x=>t.includes(cardShort(x.c.name).toLowerCase()))||L.map(x=>({x,n:cardShort(x.c.name).toLowerCase().split(/\s+/).filter(w=>w.length>=2&&t.includes(w)).length})).filter(o=>o.n).sort((a,b)=>b.n-a.n)[0]?.x||null};
-  const M3=calN(3,-1),kwHit=(k,x)=>/^분류:/.test(k)?x.cat===k.slice(3):/^결제:/.test(k)?rcPay(x.pay).includes(k.slice(3)):(rcNorm(k).length>=2&&rcNorm(x.memo).includes(rcNorm(k)));
+  const M3=calN(3,-1);
   R.forEach(x=>{const rc=cardOf(x.rec),m=x.cond?met(x.cond):null;x.none=!!(rc&&rc.c.none);x.m=x.none?false:m;x.use=(x.none||m===false)&&x.alt?x.alt:x.rec;x.card=cardOf(x.use);x.avg=0});
   if(M3.length)for(const r of all){if(r.date<M3[0].s||r.date>M3[M3.length-1].e)continue;const a=CA.get(r),x=(a&&a.over&&R.find(x=>x.kw.some(k=>/^넘침:/.test(k)&&a.from.name.includes(k.slice(3).trim()))))||R.find(x=>x.kw.length&&x.kw.some(k=>!/^넘침:/.test(k)&&kwHit(k,r)));if(x)x.avg+=r.amt/M3.length}
   // 대출 우대 계산(①·②·④에서 씀)
@@ -883,7 +895,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
   const gEnd=r=>{const m=/유예/.test(r.x.st)&&r.x.st.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);return m?new Date(+m[1],m[2]-1,+m[3],23,59,59):null};
   const gain=(c,o)=>{const L=cardLoans(c).concat(cardPk(c)).map(r=>{const g=gEnd(r),a=mStart(now,o+r.x.lag),z=mEnd(now,o+r.x.lag),f=!g||g<a?1:g>=z?0:(z.getDate()-g.getDate())/z.getDate();return {n:r.x.loan.replace(/\s*\(.*$/,''),v:r.mo*f}});
     const by={};for(const l of L)by[l.n]=(by[l.n]||0)+l.v;
-    const pk=c.perk.length?c.perk.reduce((t,p)=>t+Math.min(p.max,p.rate*past.filter(x=>{const a=CA.get(x);return p.kw.some(k=>/^넘침:/.test(k)?a&&a.over&&a.from.name.includes(k.slice(3).trim()):isOrd(x)&&kwHit(k,x))}).reduce((t,x)=>t+Math.max(0,x.amt),0)/Math.max(1,mv.length)),0):c.val;
+    const pk=c.perk.length?c.perk.reduce((t,p)=>t+Math.min(p.max,p.rate*past.filter(x=>{const a=CA.get(x);return perkHit(p,x,a)&&(a&&a.over||isOrd(x))}).reduce((t,x)=>t+Math.min(p.per,Math.max(0,x.amt)),0)/Math.max(1,mv.length)),0):c.val;
     const P=Object.entries(by).map(([n,v])=>({n:n+' 금리',v})).concat({n:'카드 적립·할인',v:pk}).filter(x=>x.v>=50);return {v:P.reduce((a,x)=>a+x.v,0),P}};
   S.forEach(x=>{const {c,s}=x;x.u=null;if(!c.mon||c.none||c.closing)return;const due=s.need?0:c.k>1&&s.nneed?1:-1;if(due<0)return;const need=due?s.nneed:s.need,days=left+(due?nxD:0);x.u={need,days,due,day:need/days,end:mEnd(now,due),...gain(c,due)}});
   const plan=cardPlan(S.filter(x=>x.u).map(x=>({id:x,v:x.u.v,need:x.u.need,due:x.u.due})),S.filter(x=>x.c.mon>0&&x.c.k===1&&!x.c.none&&!x.c.closing).map(x=>({v:gain(x.c,1).v,need:x.c.mon})),flow*left/mEnd(now,0).getDate(),flow);
@@ -898,18 +910,20 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
   const flex=x=>!!x&&x!==U&&!!x.c.mon&&!x.c.none&&!x.c.closing&&!(x.u&&x.u.now);
   R.forEach(x=>{x.now=U&&flex(x.card)?U:null});
   // 겹친 카드도 펼친 목록도 위에서부터 1번, 2번 … 순서. 이번 달 쓴 게 없는 해지 카드는 뺌(잔여 실적과 같음)
+  const exT=s=>`적립·할인받은 결제 등 ${krw(s.ex)}은 실적에서 빼고 셌어요(가게 이름으로 가려낸 추정)`;
   const hard=x=>!x.u.sel&&x.u.v>0; // 요즘 쓰는 속도로는 기한까지 못 채울 카드
   let no=0;
   const OI=pr.filter(x=>!(x.c.closing&&!x.s.thisM)).map(x=>{const {c,s}=x;
     let st='';if(c.mon){if(c.k>1){st=s.need?`${s.label} 실적 ${krw(s.need)} 남음 · ${mN(now,0)}/${mEnd(now,0).getDate()}까지`:(s.nneed?`${s.label}은 채웠어요(${mN(now,1)}월 혜택 확정). ${mN(now,2)}월 혜택은 ${s.nlabel} 합산이라 ${krw(s.nneed)} 더 써야 해요 · 이번 달에 쓴 돈도 들어가지만 ${mN(now,1)}월 말까지 나눠 채워도 돼요`:`${s.nlabel}까지 이미 채웠어요 · 이제 다른 카드 먼저`)}
       else st=s.need?`이번 달 ${krw(s.need)} 남음 · 이달 안에 채워야 해요`:'이번 달 채웠어요 · 이제 다른 카드 먼저'}
     if(!c.mon&&c.cap>0&&!c.none&&!c.closing)st=s.thisM<c.cap?`이번 달 ${krw(s.thisM)} / ${krw(c.cap)} · ${krw(c.cap-s.thisM)} 더 쓰면 적립 한도`:'이번 달 적립 한도까지 다 썼어요';
+    if(s.ex>=1e3)st+=`<br>${exT(s)}`;
     if(c.none)st='';
     const mine=R.filter(x=>c.none?cardOf(x.rec)?.c===c:x.card?.c===c),gs=[...new Set(mine.map(x=>x.g))],av=mine.reduce((a,x)=>a+x.avg,0);
     const plc=gs.length?`<p>${c.none?'만들면 쓸 곳':'쓸 곳'}: ${esc(gs.join(' · '))}${av>=5e3?` · 최근 3달 월 약 ${krw(av)}`:''}</p>`:'';
     const r=rank(x),pn=r===3?'✓':r<=1?++no:'–';
     const nm=cardShort(c.name),lab=pn==='–'?nm:`${pn} ${nm}`,g0=gauge(x),G=x.u?[`${krw(x.u.need)} 남음`,g0[1],g0[2],`${md(x.u.end)}까지${hard(x)?' 어려움':''}`]:!c.mon&&!c.none&&!c.closing&&!(c.cap>0)?['쓸 곳 정해짐']:g0;
-    if(x.u)st+=`<br>채우면 월 약 ${won(x.u.v)} 이득${x.u.P.length?` (${x.u.P.map(p=>`${esc(p.n)} ${won(p.v)}`).join(' + ')})`:''} · 더 쓸 돈의 ${(x.u.v/x.u.need*100).toFixed(1)}%${!hard(x)?'':`<br>요즘 쓰는 속도로는 ${md(x.u.end)}까지 채우기 어려워서 맨 뒤로 뺐어요`}`;
+    if(x.u)st+=`<br>채우면 월 약 ${won(x.u.v)} 이득${x.u.P.length?` (${x.u.P.map(p=>`${esc(p.n)} ${won(p.v)}`).join(' + ')})`:''}${x.u.v<x.u.need?` · 더 쓸 돈의 ${(x.u.v/x.u.need*100).toFixed(1)}%`:''}${!hard(x)?'':`<br>요즘 쓰는 속도로는 ${md(x.u.end)}까지 채우기 어려워서 맨 뒤로 뺐어요`}`;
     const det=(c.when?`<p>${esc(c.when)}</p>`:'')+(c.none?'<p>카드를 만들면 사용 금액이 자동으로 잡혀요. 그 전엔 대안 카드로</p>':'')+plc+(st?`<p${x.u?' class="on"':''}>${st}</p>`:'');
     return {key:c.name,t:`<i>${pn}</i>${esc(nm)}`,s:(x.u&&x.u.v>0?`<span class="cu-gv">채우면 월 ${won(x.u.v)}</span> · `:'')+esc(gs.length?gs.join(' · '):c.when||''),G,det:det&&`<div class="cu-tx">${det}</div>`,img:cuImg(c.name),lab,labR:G[0]}});
   const hx=act[0]||fix[0];
@@ -934,7 +948,7 @@ function renderCardTab(){const box=$('ctab');if(!box)return;swStop();
       <div class="cd-next"><span>다음 기간 ${s.nlabel}</span><span>지금 ${krw(s.nxt)} · ${s.nneed?krw(s.nneed)+' 남음':'✓ 달성'}</span></div>${bar(s.nxt,c.mon)}`;
     else if(c.mon)body=`<div class="cd-n"><b>${krw(s.cur)}</b><span> / ${krw(c.mon)}</span></div>${bar(s.cur,c.mon)}
       <p class="cd-s">${s.need?`남은 ${left}일 동안 하루 ${krw(s.need/left)}씩 쓰면 채워요`:`이번 달 목표를 채웠어요 (+${krw(s.cur-c.mon)})`}</p>
-      <p class="cd-s">지난달 ${krw(s.prev)} → 이번 달 혜택 ${s.prev>=c.mon?'<b class="cd-ok">받아요</b>':'<b class="cd-no">못 받아요</b>'}</p>`;
+      <p class="cd-s">지난달 ${krw(s.prev)} → 이번 달 혜택 ${s.prev>=c.mon?'<b class="cd-ok">받아요</b>':'<b class="cd-no">못 받아요</b>'}</p>${s.ex>=1e3?`<p class="cd-s">${exT(s)}</p>`:''}`;
     // 월 한도 카드(예: 네이버페이 29만까지 적립): 한도를 목표처럼 게이지로
     else if(cap)body=`<div class="cd-n"><b>${krw(s.thisM)}</b><span> / ${krw(c.cap)} · 이번 달 적립 한도까지</span></div>${bar(s.thisM,c.cap)}
       <p class="cd-s">${capL?`남은 ${left}일 동안 ${krw(capL)} 더 쓰면 한도까지 적립돼요`:'이번 달 한도까지 다 썼어요'}${c.over?(()=>{const o=cardFind(C,c,c.over),o2=o&&o.mon>0?cardFind(C,o,o.over):null;const ro=n=>{const ch=n.charCodeAt(n.length-1)-0xAC00,j=ch>=0&&ch<11172?ch%28:0;return esc(n)+(j&&j!==8?'으로':'로')};return o&&o.none&&o2?` · 넘는 몫은 ${ro(cardShort(o2.name))}(${esc(cardShort(o.name))} 생기면 거기 ${krw(o.mon)} 먼저)`:` · 넘는 몫은 ${ro(cardShort(c.over))}${o2?`(${krw(o.mon)} 채우면 그다음은 ${ro(cardShort(o2.name))})`:''}`})():''}</p>`;
